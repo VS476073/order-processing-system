@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "web": { "root": "web/", "framework": "vite" },
+    "order-api": { "root": ".", "runtime": "container", "entrypoint": "src/OrderApi/Dockerfile" },
+    "stock-service": { "root": ".", "runtime": "container", "entrypoint": "src/StockService/Dockerfile" }
+  },
+  "rewrites": [
+    { "source": "/api/orders", "destination": { "service": "order-api" } },
+    { "source": "/api/orders/(.*)", "destination": { "service": "order-api" } },
+    { "source": "/hubs/orders", "destination": { "service": "order-api" } },
+    { "source": "/api/products", "destination": { "service": "stock-service" } },
+    { "source": "/hubs/stock", "destination": { "service": "stock-service" } },
+    { "source": "/(.*)", "destination": { "service": "web" } }
+  ]
+}

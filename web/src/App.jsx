@@ -11,7 +11,7 @@ export default function App() {
         <h1>Order processing</h1>
         <span className={connected ? 'live on' : 'live'}>{connected ? 'Live' : 'Connecting…'}</span>
       </header>
-      {slowStart && <p role="status">The server is waking up. This can take a minute or two.</p>}
+      {slowStart && <p role="status">The server is waking up. This can take up to a minute.</p>}
       {loadError && <p className="error" role="alert">{loadError}</p>}
       <div className="layout">
         <OrderForm products={products} onCreated={reload} />

@@ -6,7 +6,7 @@ namespace Shared.Messaging;
 /// <summary>A message waiting to be sent. Saved in the same transaction as the business data.</summary>
 public class OutboxMessage
 {
-    /// <summary>Also used as the Service Bus MessageId, so a resend carries the same id.</summary>
+    /// <summary>Also used as the RabbitMQ message id, so a resend carries the same id.</summary>
     public Guid Id { get; init; } = Guid.NewGuid();
     public required string Queue { get; init; }
     public required string Body { get; init; }

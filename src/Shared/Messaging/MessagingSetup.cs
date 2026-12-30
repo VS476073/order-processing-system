@@ -1,4 +1,3 @@
-using Azure.Messaging.ServiceBus;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,14 +7,14 @@ namespace Shared.Messaging;
 
 public static class MessagingSetup
 {
-    /// <summary>Registers the Service Bus client and the outbox publisher for this service's database.</summary>
+    /// <summary>Registers the RabbitMQ connection and the outbox publisher for this service's database.</summary>
     public static void AddMessaging<TDbContext>(this IHostApplicationBuilder builder)
         where TDbContext : DbContext
     {
-        var connectionString = builder.Configuration.GetConnectionString("ServiceBus")
-            ?? throw new InvalidOperationException("The ServiceBus connection string is missing.");
+        var url = builder.Configuration["CLOUDAMQP_URL"]
+            ?? throw new InvalidOperationException("CLOUDAMQP_URL, the RabbitMQ address, is missing.");
 
-        builder.Services.AddSingleton(_ => new ServiceBusClient(connectionString));
+        builder.Services.AddSingleton(_ => new RabbitMqConnection(url));
         builder.Services.AddHostedService<OutboxPublisher<TDbContext>>();
     }
 

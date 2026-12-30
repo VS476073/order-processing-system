@@ -14,34 +14,24 @@ services:
       timeout: 3s
       retries: 20
 
-  # Azure Service Bus on your own machine. It keeps its data in SQL Server.
-  servicebus:
-    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest
-    environment:
-      ACCEPT_EULA: "Y"
-      SQL_SERVER: servicebus-db
-      MSSQL_SA_PASSWORD: "Local-dev-only-1"
-    volumes:
-      - ./infra/servicebus/Config.json:/ServiceBus_Emulator/ConfigFiles/Config.json:ro
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
     ports:
       - "5672:5672"
-      - "5300:5300"
-    depends_on:
-      - servicebus-db
-
-  servicebus-db:
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    environment:
-      ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: "Local-dev-only-1"
+      - "15672:15672" # Web page to look inside the queues. Login: guest / guest
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
 
   order-api:
     build:
       context: .
       dockerfile: src/OrderApi/Dockerfile
     environment:
-      ConnectionStrings__Database: "Host=postgres;Database=orders;Username=postgres;Password=postgres"
-      ConnectionStrings__ServiceBus: "Endpoint=sb://servicebus;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+      DATABASE_URL_UNPOOLED: "postgresql://postgres:postgres@postgres/postgres"
+      CLOUDAMQP_URL: "amqp://guest:guest@rabbitmq"
     depends_on:
       postgres:
         condition: service_healthy
@@ -51,8 +41,8 @@ services:
       context: .
       dockerfile: src/StockService/Dockerfile
     environment:
-      ConnectionStrings__Database: "Host=postgres;Database=stock;Username=postgres;Password=postgres"
-      ConnectionStrings__ServiceBus: "Endpoint=sb://servicebus;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+      DATABASE_URL_UNPOOLED: "postgresql://postgres:postgres@postgres/postgres"
+      CLOUDAMQP_URL: "amqp://guest:guest@rabbitmq"
     depends_on:
       postgres:
         condition: service_healthy

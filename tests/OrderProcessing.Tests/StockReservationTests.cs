@@ -1,5 +1,7 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Shared.Contracts;
 using Shared.Messaging;
@@ -12,6 +14,10 @@ public class StockReservationTests(PostgresFixture postgres) : IClassFixture<Pos
 {
     // Seeded in StockDbContext: 5 monitors.
     private const string Monitor = "monitor";
+
+    // A real hub with no browsers connected.
+    private static readonly IHubContext<StockHub> Hub = new ServiceCollection()
+        .AddLogging().AddSignalR().Services.BuildServiceProvider().GetRequiredService<IHubContext<StockHub>>();
 
     [Fact]
     public async Task Reserves_stock_when_there_is_enough()
@@ -79,7 +85,7 @@ public class StockReservationTests(PostgresFixture postgres) : IClassFixture<Pos
         DbContextOptions<StockDbContext> options, string messageId, OrderPlaced message)
     {
         await using var db = new StockDbContext(options);
-        await new OrderPlacedHandler(db, NullLogger<OrderPlacedHandler>.Instance)
+        await new OrderPlacedHandler(db, Hub, NullLogger<OrderPlacedHandler>.Instance)
             .HandleAsync(messageId, message, CancellationToken.None);
     }
 

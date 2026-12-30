@@ -11,12 +11,13 @@ It is built to show what happens when things go wrong between services: duplicat
 ```mermaid
 flowchart LR
     Web[React page] -- place order --> Api[Order API]
-    Api -- order-placed --> Q1[[Service Bus]]
+    Api -- order-placed --> Q1[[RabbitMQ]]
     Q1 --> Stock[Stock service]
-    Stock -- stock-result --> Q2[[Service Bus]]
+    Stock -- stock-result --> Q2[[RabbitMQ]]
     Q2 --> Api
     Api -- live status, SignalR --> Web
     Api --- OrdersDb[(orders database)]
+    Stock -- live stock, SignalR --> Web
     Stock --- StockDb[(stock database)]
 ```
 
@@ -28,24 +29,24 @@ flowchart LR
 | Problem | How it is handled | Code |
 | --- | --- | --- |
 | The API crashes after saving an order but before sending its message | The message is saved in the same transaction (transactional outbox) and sent afterwards | [OutboxPublisher.cs](src/Shared/Messaging/OutboxPublisher.cs) |
-| Service Bus is down | Orders are still accepted, and messages are sent when it is back | [OutboxPublisher.cs](src/Shared/Messaging/OutboxPublisher.cs) |
+| RabbitMQ is down | Orders are still accepted, and messages are sent when it is back | [OutboxPublisher.cs](src/Shared/Messaging/OutboxPublisher.cs) |
 | The same message arrives twice | Handled message ids are stored, so the second copy is skipped | [OrderPlacedHandler.cs](src/StockService/Stock/OrderPlacedHandler.cs) |
 | A message keeps failing | After 5 attempts it moves to the dead-letter queue | [QueueConsumer.cs](src/Shared/Messaging/QueueConsumer.cs) |
 | Two orders want the last item | Stock is checked and reduced in one SQL statement | [OrderPlacedHandler.cs](src/StockService/Stock/OrderPlacedHandler.cs) |
 
-**Built with:** .NET 10, Entity Framework Core, PostgreSQL, Azure Service Bus (local emulator), SignalR, React, Docker, xUnit, Testcontainers and GitHub Actions.
+**Built with:** .NET 10, Entity Framework Core, PostgreSQL, RabbitMQ, SignalR, React, Docker, xUnit, Testcontainers and GitHub Actions.
 
 ## Run it
 
-You need [Docker Desktop](https://www.docker.com/products/docker-desktop/), with about 4 GB of memory free.
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 
 ```bash
 docker compose up --build
 ```
 
-Open <http://localhost:8080>. The first start downloads several images, so it takes a few minutes. Connection warnings in the first 30 seconds are normal while Service Bus starts.
+Open <http://localhost:8080>. The first start downloads several images, so it takes a few minutes. A few connection warnings while RabbitMQ starts are normal.
 
-Starting it accepts Microsoft's licence terms for the [Service Bus emulator](https://github.com/Azure/azure-service-bus-emulator-installer/blob/main/EMULATOR_EULA.txt) and SQL Server, which the emulator needs.
+You can look inside the queues at <http://localhost:15672> (login `guest` / `guest`).
 
 To stop it, press Ctrl+C. To also delete the data, run `docker compose down -v`.
 
@@ -54,7 +55,7 @@ To stop it, press Ctrl+C. To also delete the data, run `docker compose down -v`.
 You also need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and [Node.js 22](https://nodejs.org). Run each block in its own terminal:
 
 ```bash
-docker compose up postgres servicebus
+docker compose up postgres rabbitmq
 ```
 ```bash
 dotnet run --project src/OrderApi
@@ -72,7 +73,7 @@ Open <http://localhost:5173>.
 
 ## Put it online
 
-The page can run on Vercel, with the services on Render, the databases on Neon and the queues on Azure. See [docs/DEPLOY.md](docs/DEPLOY.md).
+The page and both services run on Vercel, with PostgreSQL from Neon and RabbitMQ from CloudAMQP, all on free plans. See [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Tests
 
@@ -94,12 +95,11 @@ The tests run against a real PostgreSQL container, so Docker must be running. `s
 ## Folders
 
 ```
-src/OrderApi       Orders, live updates
-src/StockService   Products, stock reservation
+src/OrderApi       Orders, live order status
+src/StockService   Products, stock reservation, live stock
 src/Shared         Message types, outbox, queue reader
 web                React page
 tests              Automated tests
-infra              Service Bus queue settings
 docs               Study guide, deployment steps
 ```
 
@@ -111,3 +111,5 @@ New to the code? Start with the [study guide](docs/STUDY-GUIDE.md).
 - Retries happen at once, with no wait between attempts.
 - Each service should run as one copy. With several copies, the outbox can send a message twice. That is safe, because duplicates are skipped, but wasteful. Live updates would also need a SignalR backplane.
 - Old rows in the outbox and processed-message tables are never deleted.
+
+An [earlier version](https://github.com/VS476073/order-processing-system/tree/ed82a6e) used Azure Service Bus instead of RabbitMQ.

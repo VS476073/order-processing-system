@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Shared.Contracts;
 using Shared.Messaging;
@@ -6,8 +7,10 @@ using StockService.Data;
 namespace StockService.Stock;
 
 /// <summary>Reserves stock for an order and queues the result for the Order API.</summary>
-public class OrderPlacedHandler(StockDbContext db, ILogger<OrderPlacedHandler> logger)
-    : IMessageHandler<OrderPlaced>
+public class OrderPlacedHandler(
+    StockDbContext db,
+    IHubContext<StockHub> hub,
+    ILogger<OrderPlacedHandler> logger) : IMessageHandler<OrderPlaced>
 {
     public async Task HandleAsync(string messageId, OrderPlaced message, CancellationToken cancellationToken)
     {
@@ -28,6 +31,11 @@ public class OrderPlacedHandler(StockDbContext db, ILogger<OrderPlacedHandler> l
         db.Add(OutboxMessage.Create(QueueNames.StockResult, result));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+
+        if (result.Reserved)
+        {
+            await hub.Clients.All.SendAsync("stockUpdated", cancellationToken);
+        }
     }
 
     private async Task<StockResult> ReserveAsync(OrderPlaced message, CancellationToken cancellationToken)

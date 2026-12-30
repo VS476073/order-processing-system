@@ -1,14 +1,68 @@
 import { useCallback, useEffect, useState } from 'react';
-import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
-import { ORDER_API, getOrders, getProducts } from './api.js';
+import { HttpTransportType, HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
+import { getOrders, getProducts } from './api.js';
+
+/** Keeps one SignalR connection open and starts it again whenever it closes. Returns a stop function. */
+function keepConnected(url, eventName, { onChange, onStatus }) {
+  let stopped = false;
+  let retryTimer;
+
+  // Going straight to WebSockets uses one request instead of several. Several requests
+  // could reach different copies of the service, and then the connection would fail.
+  const connection = new HubConnectionBuilder()
+    .withUrl(url, { skipNegotiation: true, transport: HttpTransportType.WebSockets })
+    .configureLogging(LogLevel.None)
+    .build();
+
+  async function connect() {
+    try {
+      await connection.start();
+      if (stopped) {
+        await connection.stop();
+        return;
+      }
+      onStatus(true);
+      // Events sent while we were offline are lost, so load the current state again.
+      onChange();
+    } catch {
+      if (!stopped) retryTimer = setTimeout(connect, 3000);
+    }
+  }
+
+  connection.on(eventName, onChange);
+  connection.onclose(() => {
+    onStatus(false);
+    if (!stopped) retryTimer = setTimeout(connect, 500);
+  });
+  connect();
+
+  return () => {
+    stopped = true;
+    clearTimeout(retryTimer);
+    connection.stop();
+  };
+}
+
+/** True while this browser tab is on screen. */
+function usePageVisible() {
+  const [visible, setVisible] = useState(!document.hidden);
+  useEffect(() => {
+    const update = () => setVisible(!document.hidden);
+    document.addEventListener('visibilitychange', update);
+    return () => document.removeEventListener('visibilitychange', update);
+  }, []);
+  return visible;
+}
 
 /** Loads orders and stock, then keeps them up to date over SignalR. */
 export function useLiveOrders() {
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
-  const [connected, setConnected] = useState(false);
+  const [ordersLive, setOrdersLive] = useState(false);
+  const [stockLive, setStockLive] = useState(false);
   const [slowStart, setSlowStart] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const visible = usePageVisible();
 
   const reload = useCallback(async () => {
     try {
@@ -22,42 +76,8 @@ export function useLiveOrders() {
   }, []);
 
   useEffect(() => {
-    let stopped = false;
-    let retryTimer;
-    const connection = new HubConnectionBuilder()
-      .withUrl(`${ORDER_API}/hubs/orders`)
-      .withAutomaticReconnect()
-      .configureLogging(LogLevel.Error)
-      .build();
-
-    // Automatic reconnect does not cover the first connection or a long outage,
-    // so start() is tried again until it works.
-    async function connect() {
-      if (stopped) return;
-      try {
-        await connection.start();
-        if (stopped) {
-          await connection.stop();
-          return;
-        }
-        setConnected(true);
-        // Events sent while we were offline are lost, so load the current state again.
-        reload();
-      } catch {
-        if (!stopped) retryTimer = setTimeout(connect, 3000);
-      }
-    }
-
-    connection.on('orderUpdated', reload);
-    connection.onreconnecting(() => setConnected(false));
-    connection.onreconnected(() => {
-      setConnected(true);
-      reload();
-    });
-    connection.onclose(() => {
-      setConnected(false);
-      connect();
-    });
+    // A hidden tab does not need live updates, so it does not keep the services busy.
+    if (!visible) return undefined;
 
     // Free hosting puts idle services to sleep, so explain a long first load.
     const slowTimer = setTimeout(() => setSlowStart(true), 4000);
@@ -65,15 +85,24 @@ export function useLiveOrders() {
       clearTimeout(slowTimer);
       setSlowStart(false);
     });
-    connect();
+    const stopOrders = keepConnected('/hubs/orders', 'orderUpdated', { onChange: reload, onStatus: setOrdersLive });
+    const stopStock = keepConnected('/hubs/stock', 'stockUpdated', { onChange: reload, onStatus: setStockLive });
 
     return () => {
-      stopped = true;
-      clearTimeout(retryTimer);
       clearTimeout(slowTimer);
-      connection.stop();
+      stopOrders();
+      stopStock();
     };
-  }, [reload]);
+  }, [visible, reload]);
 
-  return { orders, products, connected, slowStart, loadError, reload };
+  // A live event can be missed, for example when a service restarts.
+  // While an order is waiting, also check every 3 seconds.
+  const waiting = orders.some((order) => order.status === 'Pending');
+  useEffect(() => {
+    if (!waiting || !visible) return undefined;
+    const timer = setInterval(reload, 3000);
+    return () => clearInterval(timer);
+  }, [waiting, visible, reload]);
+
+  return { orders, products, connected: ordersLive && stockLive, slowStart, loadError, reload };
 }
