@@ -9,13 +9,13 @@ const LINKS = [
   { to: '/', label: 'Shop', icon: 'shop' },
   { to: '/orders', label: 'Orders', icon: 'box' },
   { to: '/system', label: 'Live system', icon: 'flow' },
+  { to: '/admin', label: 'Dashboard', icon: 'chart' },
 ];
 
 export default function Layout() {
   const { data: account } = useAccount();
   const { count, setCartOpen, dark, toggleTheme, toast } = useShop();
   const live = useLiveUpdates(account?.role);
-  const links = LINKS;
 
   return (
     <>
@@ -27,7 +27,7 @@ export default function Layout() {
       <header className="top">
         <NavLink to="/" className="logo" viewTransition>Deskmate</NavLink>
         <nav aria-label="Main">
-          {links.map((link) => <NavLink key={link.to} to={link.to} end={link.to === '/'} viewTransition>{link.label}</NavLink>)}
+          {LINKS.map((link) => <NavLink key={link.to} to={link.to} end={link.to === '/'} viewTransition>{link.label}</NavLink>)}
         </nav>
         <div className="top-actions">
           <span className={live ? 'live on' : 'live'} title={live ? 'Prices, stock and orders update by themselves' : 'Connecting to live updates'}>
@@ -55,7 +55,7 @@ export default function Layout() {
       </footer>
 
       <nav className="tabs" aria-label="Main">
-        {links.map((link) => (
+        {LINKS.map((link) => (
           <NavLink key={link.to} to={link.to} end={link.to === '/'} viewTransition>
             <Icon name={link.icon} />{link.label}
           </NavLink>

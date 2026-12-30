@@ -7,9 +7,11 @@ import '@fontsource-variable/onest';
 import './styles/base.css';
 import './styles/shop.css';
 import './styles/orders.css';
+import './styles/admin.css';
 import Layout from './components/Layout.jsx';
 import { ShopProvider } from './lib/shop.jsx';
 import Account from './pages/Account.jsx';
+import Admin from './pages/Admin.jsx';
 import Checkout from './pages/Checkout.jsx';
 import NotFound from './pages/NotFound.jsx';
 import Order from './pages/Order.jsx';
@@ -40,6 +42,7 @@ const router = createHashRouter([
       { path: '/orders', element: <Orders /> },
       { path: '/orders/:id', element: <Order /> },
       { path: '/system/:id?', element: <System /> },
+      { path: '/admin/:view?', element: <Admin /> },
       { path: '*', element: <NotFound /> },
     ],
   },

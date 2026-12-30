@@ -144,8 +144,8 @@ form.panel > * + * { margin-top: 0; }
 
 .segments, .chips { display: flex; gap: 6px; }
 .segments { padding: 5px; border-radius: 99px; background: var(--sunk); }
-.segments button { flex: 1; min-height: 42px; border-radius: 99px; font-weight: 600; }
-.segments [aria-pressed='true'] { background: var(--card); box-shadow: 0 2px 8px rgb(43 33 69 / .15); }
+.segments button { flex: 1; white-space: nowrap; min-height: 42px; border-radius: 99px; font-weight: 600; }
+.segments [aria-pressed='true'], .segments .active { background: light-dark(#fff, #57488f); box-shadow: 0 2px 8px rgb(43 33 69 / .15); }
 .sign-in > .button { width: 100%; }
 .divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: .9rem; }
 .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
