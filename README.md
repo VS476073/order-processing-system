@@ -70,6 +70,10 @@ npm run dev
 
 Open <http://localhost:5173>.
 
+## Put it online
+
+The page can run on Vercel, with the services on Render, the databases on Neon and the queues on Azure. See [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ## Tests
 
 ```bash
@@ -96,7 +100,7 @@ src/Shared         Message types, outbox, queue reader
 web                React page
 tests              Automated tests
 infra              Service Bus queue settings
-docs               Study guide
+docs               Study guide, deployment steps
 ```
 
 New to the code? Start with the [study guide](docs/STUDY-GUIDE.md).

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Shared;
 using Shared.Contracts;
 using Shared.Messaging;
 using StockService.Data;
@@ -10,9 +11,11 @@ builder.Services.AddDbContext<StockDbContext>((provider, options) =>
     options.UseNpgsql(provider.GetRequiredService<IConfiguration>().GetConnectionString("Database")));
 builder.AddMessaging<StockDbContext>();
 builder.Services.AddQueueConsumer<OrderPlaced, OrderPlacedHandler>(QueueNames.OrderPlaced);
+builder.Services.AddCors();
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
+app.UseWebCors();
 
 // Fine for one instance. With several, run migrations as a separate deployment step.
 await using (var scope = app.Services.CreateAsyncScope())

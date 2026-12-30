@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
-import { getOrders, getProducts } from './api.js';
+import { ORDER_API, getOrders, getProducts } from './api.js';
 
 /** Loads orders and stock, then keeps them up to date over SignalR. */
 export function useLiveOrders() {
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
   const [connected, setConnected] = useState(false);
+  const [slowStart, setSlowStart] = useState(false);
   const [loadError, setLoadError] = useState('');
 
   const reload = useCallback(async () => {
@@ -24,7 +25,7 @@ export function useLiveOrders() {
     let stopped = false;
     let retryTimer;
     const connection = new HubConnectionBuilder()
-      .withUrl('/hubs/orders')
+      .withUrl(`${ORDER_API}/hubs/orders`)
       .withAutomaticReconnect()
       .configureLogging(LogLevel.Error)
       .build();
@@ -58,15 +59,21 @@ export function useLiveOrders() {
       connect();
     });
 
-    reload();
+    // Free hosting puts idle services to sleep, so explain a long first load.
+    const slowTimer = setTimeout(() => setSlowStart(true), 4000);
+    reload().finally(() => {
+      clearTimeout(slowTimer);
+      setSlowStart(false);
+    });
     connect();
 
     return () => {
       stopped = true;
       clearTimeout(retryTimer);
+      clearTimeout(slowTimer);
       connection.stop();
     };
   }, [reload]);
 
-  return { orders, products, connected, loadError, reload };
+  return { orders, products, connected, slowStart, loadError, reload };
 }

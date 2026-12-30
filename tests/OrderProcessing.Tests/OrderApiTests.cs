@@ -83,6 +83,21 @@ public class OrderApiTests(PostgresFixture postgres) : IClassFixture<PostgresFix
         Assert.Equal("Confirmed", updated.Status);
     }
 
+    [Theory]
+    [InlineData("https://shop.example", true)]
+    [InlineData("https://other.example", false)]
+    public async Task Only_the_configured_page_may_call_from_another_address(string origin, bool allowed)
+    {
+        await using var app = CreateApp().WithWebHostBuilder(builder =>
+            builder.UseSetting("Cors:AllowedOrigin", "https://shop.example"));
+        var request = new HttpRequestMessage(HttpMethod.Get, "/api/orders");
+        request.Headers.Add("Origin", origin);
+
+        var response = await app.CreateClient().SendAsync(request);
+
+        Assert.Equal(allowed, response.Headers.Contains("Access-Control-Allow-Origin"));
+    }
+
     // OrdersDbContext only tells the factory which project to start.
     private WebApplicationFactory<OrdersDbContext> CreateApp() =>
         new WebApplicationFactory<OrdersDbContext>().WithWebHostBuilder(builder =>
