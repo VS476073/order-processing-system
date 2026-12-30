@@ -4,6 +4,8 @@ A small real-time order system. You place an order, a separate service checks th
 
 It is built to show what happens when things go wrong between services: duplicate messages, bad messages, and a message broker that is down.
 
+**[Open the live demo](https://order-processing-system-gilt.vercel.app)**. The first visit can take up to a minute while the free servers wake up. Anyone can see the orders, so do not enter real names.
+
 ![Orders page with confirmed and rejected orders](docs/screenshot.png)
 
 ## How it works
