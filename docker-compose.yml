@@ -32,6 +32,8 @@ services:
     environment:
       DATABASE_URL_UNPOOLED: "postgresql://postgres:postgres@postgres/postgres"
       CLOUDAMQP_URL: "amqp://guest:guest@rabbitmq"
+      ADMIN_EMAIL: "admin@example.com"
+      ADMIN_PASSWORD: "local-admin"
     depends_on:
       postgres:
         condition: service_healthy

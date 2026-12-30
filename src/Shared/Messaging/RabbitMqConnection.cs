@@ -45,10 +45,13 @@ public sealed class RabbitMqConnection(string url) : IAsyncDisposable
 
 public static class QueueSetup
 {
+    private const int RetryDelayMilliseconds = 2000;
+
     public static string DeadLetterQueue(string queue) => $"{queue}.dead";
+    public static string RetryQueue(string queue) => $"{queue}.retry";
 
     /// <summary>
-    /// Creates a queue and its dead-letter queue. Creating a queue that already exists
+    /// Creates a queue with its retry and dead-letter queues. Creating a queue that already exists
     /// does nothing, so both the sender and the reader can call this.
     /// </summary>
     public static async Task DeclareQueueAsync(this IChannel channel, string queue, CancellationToken cancellationToken)
@@ -62,6 +65,17 @@ public static class QueueSetup
             {
                 ["x-dead-letter-exchange"] = "",
                 ["x-dead-letter-routing-key"] = DeadLetterQueue(queue)
+            },
+            cancellationToken: cancellationToken);
+
+        // Nobody reads the retry queue. A message expires there and RabbitMQ moves it back
+        // to the main queue, which gives a wait between attempts without blocking the reader.
+        await channel.QueueDeclareAsync(RetryQueue(queue), durable: true, exclusive: false, autoDelete: false,
+            arguments: new Dictionary<string, object?>
+            {
+                ["x-message-ttl"] = RetryDelayMilliseconds,
+                ["x-dead-letter-exchange"] = "",
+                ["x-dead-letter-routing-key"] = queue
             },
             cancellationToken: cancellationToken);
     }

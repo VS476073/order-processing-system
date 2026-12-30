@@ -2,7 +2,6 @@ using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 using Shared.Contracts;
 using Shared.Messaging;
 using StockService.Data;
@@ -24,20 +23,22 @@ public class StockReservationTests(PostgresFixture postgres) : IClassFixture<Pos
     {
         var options = await CreateDatabaseAsync();
 
-        await HandleAsync(options, "m1", new OrderPlaced(Guid.NewGuid(), Monitor, 2));
+        await HandleAsync(options, "m1", Order((Monitor, 2)));
 
         Assert.Equal(3, await AvailableAsync(options));
-        Assert.True(Assert.Single(await ResultsAsync(options)).Reserved);
+        var result = Assert.Single(await ResultsAsync(options));
+        Assert.True(result.Reserved);
+        Assert.Equal(new ReservedItem(Monitor, "27-inch monitor", 18999, 2), Assert.Single(result.Items));
     }
 
     [Theory]
-    [InlineData(Monitor, 6, "Not enough stock")]
+    [InlineData(Monitor, 6, "Not enough stock: 27-inch monitor")]
     [InlineData("no-such-product", 1, "Unknown product")]
     public async Task Rejects_an_order_it_cannot_fill(string productId, int quantity, string reason)
     {
         var options = await CreateDatabaseAsync();
 
-        await HandleAsync(options, "m1", new OrderPlaced(Guid.NewGuid(), productId, quantity));
+        await HandleAsync(options, "m1", Order((productId, quantity)));
 
         Assert.Equal(5, await AvailableAsync(options));
         var result = Assert.Single(await ResultsAsync(options));
@@ -46,10 +47,58 @@ public class StockReservationTests(PostgresFixture postgres) : IClassFixture<Pos
     }
 
     [Fact]
+    public async Task Reserves_nothing_when_one_item_is_sold_out()
+    {
+        var options = await CreateDatabaseAsync();
+
+        // "monitor" is reserved first, because items are handled in alphabetical order.
+        await HandleAsync(options, "m1", Order((Monitor, 2), ("mug", 1000)));
+
+        Assert.Equal(5, await AvailableAsync(options));
+        Assert.Equal("Not enough stock: Ceramic mug", Assert.Single(await ResultsAsync(options)).Reason);
+    }
+
+    [Fact]
+    public async Task A_cancelled_order_returns_its_stock_once()
+    {
+        var options = await CreateDatabaseAsync();
+        var order = Order((Monitor, 2));
+        await HandleAsync(options, "m1", order);
+
+        for (var i = 0; i < 2; i++)
+        {
+            await using var db = new StockDbContext(options);
+            await new MessageProcessor<OrderCancelled>(db, new OrderCancelledHandler(db, Hub))
+                .ProcessAsync("m2", new OrderCancelled(order.OrderId, order.Items), attempt: 1, CancellationToken.None);
+        }
+
+        Assert.Equal(5, await AvailableAsync(options));
+    }
+
+    [Fact]
+    public async Task A_failed_attempt_changes_nothing_and_giving_up_rejects_the_order()
+    {
+        var options = await CreateDatabaseAsync();
+        var order = Order((Monitor, 2)) with { FailAttempts = 5 };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => HandleAsync(options, "m1", order));
+        Assert.Empty(await ResultsAsync(options));
+
+        await using (var db = new StockDbContext(options))
+        {
+            await new MessageProcessor<OrderPlaced>(db, new OrderPlacedHandler(db, Hub))
+                .GiveUpAsync(order, CancellationToken.None);
+        }
+
+        Assert.Equal(5, await AvailableAsync(options));
+        Assert.False(Assert.Single(await ResultsAsync(options)).Reserved);
+    }
+
+    [Fact]
     public async Task The_same_message_twice_reserves_stock_once()
     {
         var options = await CreateDatabaseAsync();
-        var message = new OrderPlaced(Guid.NewGuid(), Monitor, 2);
+        var message = Order((Monitor, 2));
 
         await HandleAsync(options, "m1", message);
         await HandleAsync(options, "m1", message);
@@ -65,13 +114,16 @@ public class StockReservationTests(PostgresFixture postgres) : IClassFixture<Pos
 
         // 10 orders for 1 monitor each, handled in parallel, with only 5 in stock.
         await Task.WhenAll(Enumerable.Range(1, 10).Select(i =>
-            HandleAsync(options, $"m{i}", new OrderPlaced(Guid.NewGuid(), Monitor, 1))));
+            HandleAsync(options, $"m{i}", Order((Monitor, 1)))));
 
         Assert.Equal(0, await AvailableAsync(options));
         var results = await ResultsAsync(options);
         Assert.Equal(5, results.Count(r => r.Reserved));
         Assert.Equal(5, results.Count(r => !r.Reserved));
     }
+
+    private static OrderPlaced Order(params (string ProductId, int Quantity)[] items) =>
+        new(Guid.NewGuid(), items.Select(i => new OrderedItem(i.ProductId, i.Quantity)).ToList());
 
     private async Task<DbContextOptions<StockDbContext>> CreateDatabaseAsync()
     {
@@ -85,8 +137,8 @@ public class StockReservationTests(PostgresFixture postgres) : IClassFixture<Pos
         DbContextOptions<StockDbContext> options, string messageId, OrderPlaced message)
     {
         await using var db = new StockDbContext(options);
-        await new OrderPlacedHandler(db, Hub, NullLogger<OrderPlacedHandler>.Instance)
-            .HandleAsync(messageId, message, CancellationToken.None);
+        await new MessageProcessor<OrderPlaced>(db, new OrderPlacedHandler(db, Hub))
+            .ProcessAsync(messageId, message, attempt: 1, CancellationToken.None);
     }
 
     private static async Task<int> AvailableAsync(DbContextOptions<StockDbContext> options)

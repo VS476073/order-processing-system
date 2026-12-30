@@ -7,9 +7,9 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      '/api/orders': 'http://localhost:5001',
+      '^/api/(auth|orders|admin)': 'http://localhost:5001',
       '/hubs/orders': { target: 'http://localhost:5001', ws: true },
-      '/api/products': 'http://localhost:5002',
+      '^/api/(products|stock)': 'http://localhost:5002',
       '/hubs/stock': { target: 'http://localhost:5002', ws: true },
     },
   },

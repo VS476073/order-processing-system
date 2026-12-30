@@ -11,11 +11,10 @@ namespace Shared.Messaging;
 /// Reads unsent rows from the outbox table and sends them to RabbitMQ.
 /// If RabbitMQ is down the rows stay in the table and are tried again.
 /// </summary>
-public class OutboxPublisher<TDbContext>(
+public class OutboxPublisher(
     IServiceScopeFactory scopeFactory,
     RabbitMqConnection connection,
-    ILogger<OutboxPublisher<TDbContext>> logger) : BackgroundService
-    where TDbContext : DbContext
+    ILogger<OutboxPublisher> logger) : BackgroundService
 {
     private const int BatchSize = 20;
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
@@ -47,7 +46,7 @@ public class OutboxPublisher<TDbContext>(
     private async Task PublishPendingAsync(CancellationToken cancellationToken)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<TDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<DbContext>();
 
         var pending = await db.Set<OutboxMessage>()
             .Where(m => m.SentAt == null)
@@ -65,18 +64,21 @@ public class OutboxPublisher<TDbContext>(
         foreach (var message in pending)
         {
             await channel.DeclareQueueAsync(message.Queue, cancellationToken);
-            await channel.BasicPublishAsync(
-                exchange: "",
-                routingKey: message.Queue,
-                mandatory: true,
-                basicProperties: new BasicProperties
-                {
-                    MessageId = message.Id.ToString(),
-                    ContentType = "application/json",
-                    Persistent = true
-                },
-                body: Encoding.UTF8.GetBytes(message.Body),
-                cancellationToken: cancellationToken);
+            for (var copy = 0; copy < message.Copies; copy++)
+            {
+                await channel.BasicPublishAsync(
+                    exchange: "",
+                    routingKey: message.Queue,
+                    mandatory: true,
+                    basicProperties: new BasicProperties
+                    {
+                        MessageId = message.Id.ToString(),
+                        ContentType = "application/json",
+                        Persistent = true
+                    },
+                    body: Encoding.UTF8.GetBytes(message.Body),
+                    cancellationToken: cancellationToken);
+            }
 
             // A crash between the send above and the save below means the message is sent
             // again on restart. That is why every consumer must ignore duplicates.

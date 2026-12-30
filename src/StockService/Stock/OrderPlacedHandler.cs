@@ -6,55 +6,70 @@ using StockService.Data;
 
 namespace StockService.Stock;
 
-/// <summary>Reserves stock for an order and queues the result for the Order API.</summary>
-public class OrderPlacedHandler(
-    StockDbContext db,
-    IHubContext<StockHub> hub,
-    ILogger<OrderPlacedHandler> logger) : IMessageHandler<OrderPlaced>
+/// <summary>Reserves every item of an order, or none, and queues the result for the Order API.</summary>
+public class OrderPlacedHandler(StockDbContext db, IHubContext<StockHub> hub) : IMessageHandler<OrderPlaced>
 {
-    public async Task HandleAsync(string messageId, OrderPlaced message, CancellationToken cancellationToken)
+    private const string BeforeReserving = "before_reserving";
+
+    public async Task HandleAsync(OrderPlaced message, int attempt, CancellationToken cancellationToken)
     {
-        // The stock change, the processed id and the result message all commit together.
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
-        if (await db.Set<ProcessedMessage>().AnyAsync(m => m.MessageId == messageId, cancellationToken))
+        if (attempt <= message.FailAttempts)
         {
-            logger.LogInformation("Message {MessageId} was already handled, skipping", messageId);
-            return;
+            throw new InvalidOperationException("Simulated crash, asked for on the live system page");
         }
 
+        // If the last item is sold out, going back to the savepoint returns the items before it.
+        var transaction = db.Database.CurrentTransaction!;
+        await transaction.CreateSavepointAsync(BeforeReserving, cancellationToken);
         var result = await ReserveAsync(message, cancellationToken);
-
-        // If the same message is being handled twice at the same moment, the second save fails
-        // on the primary key and its whole transaction, stock change included, is rolled back.
-        db.Add(new ProcessedMessage { MessageId = messageId });
-        db.Add(OutboxMessage.Create(QueueNames.StockResult, result));
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-
-        if (result.Reserved)
+        if (!result.Reserved)
         {
-            await hub.Clients.All.SendAsync("stockUpdated", cancellationToken);
+            await transaction.RollbackToSavepointAsync(BeforeReserving, cancellationToken);
         }
+
+        db.Add(OutboxMessage.Create(QueueNames.StockResult, result));
+    }
+
+    public Task AfterCommitAsync(OrderPlaced message, CancellationToken cancellationToken) =>
+        hub.Clients.All.SendAsync("stockUpdated", cancellationToken);
+
+    // Without an answer the order would stay Pending forever.
+    public Task GiveUpAsync(OrderPlaced message, CancellationToken cancellationToken)
+    {
+        db.Add(OutboxMessage.Create(QueueNames.StockResult,
+            new StockResult(message.OrderId, Reserved: false, Reason: "The stock check failed", Items: [])));
+        return Task.CompletedTask;
     }
 
     private async Task<StockResult> ReserveAsync(OrderPlaced message, CancellationToken cancellationToken)
     {
-        // Check and subtract in one SQL statement. Reading the stock first and saving it later
-        // would let two orders both see the last item and both take it.
-        var updatedRows = await db.Products
-            .Where(p => p.Id == message.ProductId && p.Available >= message.Quantity)
-            .ExecuteUpdateAsync(
-                set => set.SetProperty(p => p.Available, p => p.Available - message.Quantity),
-                cancellationToken);
+        var reserved = new List<ReservedItem>();
 
-        if (updatedRows == 1)
+        // Always in the same order. Two orders that lock the same products in a different
+        // order would wait for each other forever (deadlock).
+        foreach (var item in message.Items.OrderBy(i => i.ProductId, StringComparer.Ordinal))
         {
-            return new StockResult(message.OrderId, Reserved: true, Reason: null);
+            // Check and subtract in one SQL statement. Reading the stock first and saving it later
+            // would let two orders both see the last item and both take it.
+            var updatedRows = await db.Products
+                .Where(p => p.Id == item.ProductId && p.Available >= item.Quantity)
+                .ExecuteUpdateAsync(
+                    set => set.SetProperty(p => p.Available, p => p.Available - item.Quantity),
+                    cancellationToken);
+
+            var product = await db.Products.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.Id == item.ProductId, cancellationToken);
+
+            if (updatedRows == 0)
+            {
+                return new StockResult(message.OrderId, Reserved: false,
+                    Reason: product is null ? "Unknown product" : $"Not enough stock: {product.Name}", Items: []);
+            }
+
+            // The price comes from here, so a changed request in the browser cannot lower it.
+            reserved.Add(new ReservedItem(item.ProductId, product!.Name, product.Price, item.Quantity));
         }
 
-        var productExists = await db.Products.AnyAsync(p => p.Id == message.ProductId, cancellationToken);
-        return new StockResult(message.OrderId, Reserved: false,
-            Reason: productExists ? "Not enough stock" : "Unknown product");
+        return new StockResult(message.OrderId, Reserved: true, Reason: null, reserved);
     }
 }

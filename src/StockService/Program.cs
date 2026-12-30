@@ -11,7 +11,12 @@ builder.Services.AddDbContext<StockDbContext>((provider, options) =>
     options.UseNpgsql(provider.GetRequiredService<IConfiguration>().GetDatabase("stock")));
 builder.AddMessaging<StockDbContext>();
 builder.Services.AddQueueConsumer<OrderPlaced, OrderPlacedHandler>(QueueNames.OrderPlaced);
+builder.Services.AddQueueConsumer<OrderCancelled, OrderCancelledHandler>(QueueNames.OrderCancelled);
+
+builder.AddShopAuth();
 builder.Services.AddSignalR();
+builder.Services.AddValidation();
+builder.Services.AddProblemDetails();
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
@@ -22,8 +27,10 @@ await using (var scope = app.Services.CreateAsyncScope())
     await scope.ServiceProvider.GetRequiredService<StockDbContext>().Database.MigrateAsync();
 }
 
-app.MapGet("/api/products", async (StockDbContext db, CancellationToken cancellationToken) =>
-    await db.Products.AsNoTracking().OrderBy(p => p.Name).ToListAsync(cancellationToken));
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapProductEndpoints();
 app.MapHub<StockHub>("/hubs/stock");
 app.MapHealthChecks("/health");
 

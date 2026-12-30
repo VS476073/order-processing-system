@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using OrderApi.Accounts;
+using OrderApi.Admin;
 using OrderApi.Data;
 using OrderApi.Orders;
 using Shared;
@@ -11,8 +13,16 @@ builder.Services.AddDbContext<OrdersDbContext>((provider, options) =>
     options.UseNpgsql(provider.GetRequiredService<IConfiguration>().GetDatabase("orders")));
 builder.AddMessaging<OrdersDbContext>();
 builder.Services.AddQueueConsumer<StockResult, StockResultHandler>(QueueNames.StockResult);
+builder.Services.AddSingleton<OrderNotifier>();
+builder.Services.AddHostedService<UnpaidOrderCleaner>();
+builder.Services.AddHostedService<SampleOrders>();
+
+builder.AddShopAuth();
+builder.Services.AddAccounts();
+
 builder.Services.AddSignalR();
 builder.Services.AddValidation();
+builder.Services.AddProblemDetails();
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
@@ -23,7 +33,13 @@ await using (var scope = app.Services.CreateAsyncScope())
     await scope.ServiceProvider.GetRequiredService<OrdersDbContext>().Database.MigrateAsync();
 }
 
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+
+app.MapAccountEndpoints();
 app.MapOrderEndpoints();
+app.MapAdminEndpoints();
 app.MapHub<OrdersHub>("/hubs/orders");
 app.MapHealthChecks("/health");
 

@@ -2,9 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Order processing</title>
-    <link rel="icon" href="data:," />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Deskmate</title>
+    <meta name="description" content="A demo store for desk products, built with .NET, React, RabbitMQ and PostgreSQL." />
+    <meta name="theme-color" content="#d9cdfb" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <script>
+      // Set the theme before the first paint, so a dark page does not flash white.
+      try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('theme')); } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -22,6 +22,50 @@ namespace StockService.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Shared.Messaging.MessageAttempt", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Attempt")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime>("FinishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("MessageId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Queue")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId");
+
+                    b.ToTable("MessageAttempts", (string)null);
+                });
+
             modelBuilder.Entity("Shared.Messaging.OutboxMessage", b =>
                 {
                     b.Property<Guid>("Id")
@@ -32,8 +76,16 @@ namespace StockService.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int>("Copies")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Queue")
                         .IsRequired()
@@ -46,6 +98,8 @@ namespace StockService.Data.Migrations
 
                     b.HasIndex("CreatedAt")
                         .HasFilter("\"SentAt\" IS NULL");
+
+                    b.HasIndex("OrderId");
 
                     b.ToTable("OutboxMessages", (string)null);
                 });
@@ -72,10 +126,24 @@ namespace StockService.Data.Migrations
                     b.Property<int>("Available")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
 
                     b.HasKey("Id");
 
@@ -86,19 +154,109 @@ namespace StockService.Data.Migrations
                         {
                             Id = "keyboard",
                             Available = 25,
-                            Name = "Mechanical keyboard"
+                            Category = "Computer",
+                            Description = "Compact 75% layout with tactile switches and a solid metal plate. Works over USB-C or Bluetooth.",
+                            Name = "Mechanical keyboard",
+                            Price = 6499m
                         },
                         new
                         {
                             Id = "mouse",
                             Available = 40,
-                            Name = "Wireless mouse"
+                            Category = "Computer",
+                            Description = "Quiet clicks and a shape that suits both hands. One charge lasts for weeks.",
+                            Name = "Wireless mouse",
+                            Price = 1899m
                         },
                         new
                         {
                             Id = "monitor",
                             Available = 5,
-                            Name = "27-inch monitor"
+                            Category = "Computer",
+                            Description = "Sharp 1440p panel with thin edges. One USB-C cable carries the picture and charges your laptop.",
+                            Name = "27-inch monitor",
+                            Price = 18999m
+                        },
+                        new
+                        {
+                            Id = "webcam",
+                            Available = 22,
+                            Category = "Computer",
+                            Description = "Clear 1080p video in a dim room, two microphones and a cover for the lens.",
+                            Name = "Full HD webcam",
+                            Price = 4299m
+                        },
+                        new
+                        {
+                            Id = "headphones",
+                            Available = 18,
+                            Category = "Audio",
+                            Description = "Soft over-ear cushions and strong noise cancelling, for focused work in a loud place.",
+                            Name = "Noise-cancelling headphones",
+                            Price = 12999m
+                        },
+                        new
+                        {
+                            Id = "speakers",
+                            Available = 14,
+                            Category = "Audio",
+                            Description = "A small pair with full sound. Connect by cable or Bluetooth, with the volume knob on the front.",
+                            Name = "Desktop speakers",
+                            Price = 5499m
+                        },
+                        new
+                        {
+                            Id = "chair",
+                            Available = 8,
+                            Category = "Furniture",
+                            Description = "Breathable mesh back with adjustable lumbar support, arms and seat height.",
+                            Name = "Ergonomic chair",
+                            Price = 15999m
+                        },
+                        new
+                        {
+                            Id = "desk",
+                            Available = 6,
+                            Category = "Furniture",
+                            Description = "Moves from sitting to standing at the press of a button and remembers two heights.",
+                            Name = "Standing desk",
+                            Price = 27999m
+                        },
+                        new
+                        {
+                            Id = "lamp",
+                            Available = 30,
+                            Category = "Desk extras",
+                            Description = "Warm to cool light with a dimmer, on an arm that stays where you put it.",
+                            Name = "LED desk lamp",
+                            Price = 2799m
+                        },
+                        new
+                        {
+                            Id = "laptop-stand",
+                            Available = 35,
+                            Category = "Desk extras",
+                            Description = "Lifts the screen to eye level and lets air flow under the laptop. Folds flat.",
+                            Name = "Aluminium laptop stand",
+                            Price = 1999m
+                        },
+                        new
+                        {
+                            Id = "plant",
+                            Available = 12,
+                            Category = "Desk extras",
+                            Description = "An easy snake plant in a clay pot. Needs little light and water every two weeks.",
+                            Name = "Desk plant",
+                            Price = 799m
+                        },
+                        new
+                        {
+                            Id = "mug",
+                            Available = 60,
+                            Category = "Desk extras",
+                            Description = "Holds 350 ml, keeps its heat and survives the dishwasher.",
+                            Name = "Ceramic mug",
+                            Price = 499m
                         });
                 });
 #pragma warning restore 612, 618

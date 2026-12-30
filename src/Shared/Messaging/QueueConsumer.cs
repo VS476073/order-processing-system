@@ -1,28 +1,25 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
+using Shared.Contracts;
 
 namespace Shared.Messaging;
 
-/// <summary>Handles one type of message. A new instance is created for each message.</summary>
-public interface IMessageHandler<in TMessage>
-{
-    Task HandleAsync(string messageId, TMessage message, CancellationToken cancellationToken);
-}
-
 /// <summary>
 /// Reads messages from a queue and passes each one to its handler.
-/// Success removes the message from the queue. An error puts it back for another try,
-/// and after MaxAttempts it goes to the dead-letter queue.
+/// Success removes the message from the queue. After an error it waits 2 seconds in the retry queue
+/// and comes back, and after MaxAttempts it goes to the dead-letter queue.
 /// </summary>
 public class QueueConsumer<TMessage>(
     string queue,
     RabbitMqConnection connection,
     IServiceScopeFactory scopeFactory,
     ILogger<QueueConsumer<TMessage>> logger) : BackgroundService
+    where TMessage : IOrderMessage
 {
     private const int MaxAttempts = 5;
     private const string AttemptHeader = "x-attempt";
@@ -84,48 +81,99 @@ public class QueueConsumer<TMessage>(
             return;
         }
 
-        try
-        {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var handler = scope.ServiceProvider.GetRequiredService<IMessageHandler<TMessage>>();
-            await handler.HandleAsync(messageId, message, cancellationToken);
-        }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            await RetryOrDeadLetterAsync(channel, delivery, ex, cancellationToken);
-            return;
-        }
-
-        await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, cancellationToken);
-    }
-
-    private async Task RetryOrDeadLetterAsync(
-        IChannel channel, BasicDeliverEventArgs delivery, Exception error, CancellationToken cancellationToken)
-    {
         var attempt = delivery.BasicProperties.Headers?.TryGetValue(AttemptHeader, out var value) == true
             ? Convert.ToInt32(value)
             : 1;
+        var startedAt = DateTime.UtcNow;
+        AttemptOutcome outcome;
+        string? error = null;
 
-        logger.LogError(error, "Attempt {Attempt} failed for message {MessageId} on {Queue}",
-            attempt, delivery.BasicProperties.MessageId, queue);
-
-        if (attempt >= MaxAttempts)
+        try
         {
-            await channel.BasicRejectAsync(delivery.DeliveryTag, requeue: false, cancellationToken);
-            return;
+            await using var scope = scopeFactory.CreateAsyncScope();
+            outcome = await scope.ServiceProvider.GetRequiredService<MessageProcessor<TMessage>>()
+                .ProcessAsync(messageId, message, attempt, cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Attempt {Attempt} failed for message {MessageId} on {Queue}", attempt, messageId, queue);
+            outcome = attempt < MaxAttempts ? AttemptOutcome.Failed : AttemptOutcome.DeadLettered;
+            error = ex.Message;
         }
 
-        // Send a copy with a higher attempt number, then remove the original. A crash in
-        // between leaves both, which is safe because the message id is the same.
+        switch (outcome)
+        {
+            case AttemptOutcome.Failed:
+                await SendToRetryQueueAsync(channel, delivery, attempt + 1, cancellationToken);
+                break;
+            case AttemptOutcome.DeadLettered:
+                await GiveUpAsync(message, cancellationToken);
+                await channel.BasicRejectAsync(delivery.DeliveryTag, requeue: false, cancellationToken);
+                break;
+            default:
+                await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, cancellationToken);
+                break;
+        }
+
+        await SaveAttemptAsync(new MessageAttempt
+        {
+            MessageId = messageId,
+            OrderId = message.OrderId,
+            Queue = queue,
+            Attempt = attempt,
+            Outcome = outcome,
+            Error = error?[..Math.Min(error.Length, 300)],
+            StartedAt = startedAt
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Sends a copy with a higher attempt number, then removes the original. A crash in
+    /// between leaves both, which is safe because the message id is the same.
+    /// </summary>
+    private async Task SendToRetryQueueAsync(
+        IChannel channel, BasicDeliverEventArgs delivery, int nextAttempt, CancellationToken cancellationToken)
+    {
         var properties = new BasicProperties
         {
             MessageId = delivery.BasicProperties.MessageId,
             ContentType = "application/json",
             Persistent = true,
-            Headers = new Dictionary<string, object?> { [AttemptHeader] = attempt + 1 }
+            Headers = new Dictionary<string, object?> { [AttemptHeader] = nextAttempt }
         };
-        await channel.BasicPublishAsync("", queue, mandatory: true, properties, delivery.Body, cancellationToken);
+        await channel.BasicPublishAsync(
+            "", QueueSetup.RetryQueue(queue), mandatory: true, properties, delivery.Body, cancellationToken);
         await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, cancellationToken);
+    }
+
+    private async Task GiveUpAsync(TMessage message, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<MessageProcessor<TMessage>>()
+                .GiveUpAsync(message, cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Could not report the failed message for order {OrderId}", message.OrderId);
+        }
+    }
+
+    private async Task SaveAttemptAsync(MessageAttempt attempt, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<DbContext>();
+            db.Add(attempt);
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The message itself is finished. Only the picture of it on the system page is incomplete.
+            logger.LogWarning("Could not store attempt {Attempt}: {Error}", attempt.Attempt, ex.Message);
+        }
     }
 
     private static TMessage? Read(ReadOnlySpan<byte> body)
