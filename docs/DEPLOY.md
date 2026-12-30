@@ -16,11 +16,12 @@ Vercel's support for containers and for several services in one project is in be
 2. **Database:** in the project, open **Storage**, add **Neon** on its free plan and connect it to the project. This sets `DATABASE_URL_UNPOOLED`. The services create their own databases and tables when they start.
 3. **Queue:** create a CloudAMQP instance. In the Vercel project, open **Settings > Environment Variables** and add its AMQP URL as `CLOUDAMQP_URL`. Mark it as sensitive.
 4. **Port:** add `PORT` with the value `8080`, the port that the .NET containers listen on.
-5. **Redeploy**, because settings only apply to new deployments.
+5. **Admin login (optional):** add `ADMIN_EMAIL` and `ADMIN_PASSWORD`, and mark the password as sensitive. The account is created when the Order API starts. Without them only the read-only demo admin works.
+6. **Redeploy**, because settings only apply to new deployments.
 
-Never commit the database or queue address. Both contain a password.
+Never commit the database or queue address. Both contain a password. The key that signs the login cookie is made from the database address, so a new database password signs everybody out.
 
-To check it, place an order. It should go from Pending to Confirmed without a refresh.
+To check it, place an order. It should change from "Checking stock" to "Ready to pay" without a refresh.
 
 ## How it behaves on the free plan
 
@@ -29,4 +30,4 @@ To check it, place an order. It should go from Pending to Confirmed without a re
 - **Reconnects:** Vercel closes a live connection after 5 minutes at most. The page connects again by itself.
 - **Limits:** when the free monthly allowance is used up, Vercel pauses the services.
 
-There is no login, so anyone with the link can place orders and see all of them. Do not enter real names.
+Anyone with the link can order as a guest. Only the buyer and the admin can see who ordered.

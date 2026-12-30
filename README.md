@@ -1,42 +1,54 @@
-# Order processing system
+# Deskmate: an online store built on messages
 
-A small real-time order system. You place an order, a separate service checks the stock, and the page shows the result live.
+A demo store for desk products. You fill a cart, order, pay with demo money and watch the order move. Behind it, two .NET services work together only through RabbitMQ.
 
-It is built to show what happens when things go wrong between services: duplicate messages, bad messages, and a message broker that is down.
+It is built to show what happens when things go wrong between services: crashes, duplicate messages, a message broker that is down, and two people who want the last item. The **Live system** page lets you cause these problems with real orders and see each step.
 
-**[Open the live demo](https://order-processing-system-gilt.vercel.app)**. The first visit can take up to a minute while the free servers wake up. Anyone can see the orders, so do not enter real names.
+**[Open the live demo](https://order-processing-system-gilt.vercel.app)**. The first visit can take up to a minute while the free servers wake up. Nothing is sold, charged or delivered, so do not enter real details.
 
-![Orders page with confirmed and rejected orders](docs/screenshot.png)
+![The front page: a desk where every item can be bought](docs/screenshot.png)
+
+## What it can do
+
+- **Shop:** an interactive desk, search with filters, live stock, cart, dark mode and a phone layout
+- **Orders:** a demo payment that can succeed or be declined, a status timeline, and cancel with the stock given back
+- **Live system:** follow one message through the services, queues, retries and the dead-letter queue
+- **Dashboard:** sales charts, orders to ship, prices and stock. Anyone can open it as a read-only demo admin
+
+![A message that crashed and goes to the retry queue](docs/live-system.png)
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    Web[React page] -- place order --> Api[Order API]
-    Api -- order-placed --> Q1[[RabbitMQ]]
+    Web[React page] -- order, pay, cancel --> Api[Order API]
+    Api -- order-placed, order-cancelled --> Q1[[RabbitMQ]]
     Q1 --> Stock[Stock service]
     Stock -- stock-result --> Q2[[RabbitMQ]]
     Q2 --> Api
-    Api -- live status, SignalR --> Web
+    Api -- live orders, SignalR --> Web
     Api --- OrdersDb[(orders database)]
     Stock -- live stock, SignalR --> Web
     Stock --- StockDb[(stock database)]
 ```
 
 1. The Order API saves the order as **Pending** and answers straight away.
-2. The Stock service reads the message and reserves stock, or finds there is not enough.
-3. The Order API reads the result and marks the order **Confirmed** or **Rejected**.
-4. SignalR tells every open browser.
+2. The Stock service reserves every item, or none, and answers with the prices.
+3. The order becomes **AwaitingPayment**, or **Rejected** when something is sold out.
+4. After the demo payment it is **Paid**, then an admin moves it to **Shipped** and **Delivered**.
+5. A cancelled order, or one that is not paid within 15 minutes, gives its stock back.
 
 | Problem | How it is handled | Code |
 | --- | --- | --- |
 | The API crashes after saving an order but before sending its message | The message is saved in the same transaction (transactional outbox) and sent afterwards | [OutboxPublisher.cs](src/Shared/Messaging/OutboxPublisher.cs) |
 | RabbitMQ is down | Orders are still accepted, and messages are sent when it is back | [OutboxPublisher.cs](src/Shared/Messaging/OutboxPublisher.cs) |
-| The same message arrives twice | Handled message ids are stored, so the second copy is skipped | [OrderPlacedHandler.cs](src/StockService/Stock/OrderPlacedHandler.cs) |
-| A message keeps failing | After 5 attempts it moves to the dead-letter queue | [QueueConsumer.cs](src/Shared/Messaging/QueueConsumer.cs) |
+| The same message arrives twice | Handled message ids are stored, so the second copy is skipped | [MessageProcessor.cs](src/Shared/Messaging/MessageProcessor.cs) |
+| A service crashes while handling a message | The message waits 2 seconds in a retry queue. After 5 attempts it moves to the dead-letter queue and the order gets an answer | [QueueConsumer.cs](src/Shared/Messaging/QueueConsumer.cs) |
 | Two orders want the last item | Stock is checked and reduced in one SQL statement | [OrderPlacedHandler.cs](src/StockService/Stock/OrderPlacedHandler.cs) |
+| Somebody pays and cancels at the same moment | Each order row has a version, so only one change is saved | [OrderSteps.cs](src/OrderApi/Orders/OrderSteps.cs) |
+| Somebody changes the price in the browser | The browser sends only product ids. Prices come from the Stock service | [OrderPlacedHandler.cs](src/StockService/Stock/OrderPlacedHandler.cs) |
 
-**Built with:** .NET 10, Entity Framework Core, PostgreSQL, RabbitMQ, SignalR, React, Docker, xUnit, Testcontainers and GitHub Actions.
+**Built with:** .NET 10, Entity Framework Core, PostgreSQL, RabbitMQ, SignalR, React, TanStack Query, Docker, xUnit, Testcontainers and GitHub Actions.
 
 ## Run it
 
@@ -49,6 +61,8 @@ docker compose up --build
 Open <http://localhost:8080>. The first start downloads several images, so it takes a few minutes. A few connection warnings while RabbitMQ starts are normal.
 
 You can look inside the queues at <http://localhost:15672> (login `guest` / `guest`).
+
+To manage orders and stock, sign in as `admin@example.com` with the password `local-admin`. This account exists only on your computer.
 
 To stop it, press Ctrl+C. To also delete the data, run `docker compose down -v`.
 
@@ -89,17 +103,21 @@ The tests run against a real PostgreSQL container, so Docker must be running. `s
 
 | Request | What it does |
 | --- | --- |
-| `POST /api/orders` | Places an order: `{"customerName": "Asha", "productId": "mouse", "quantity": 1}` |
-| `GET /api/orders` | Lists the latest 50 orders |
-| `GET /api/orders/{id}` | Gets one order |
-| `GET /api/products` | Lists products and the stock left |
+| `POST /api/auth/guest`, `/register`, `/login`, `/demo-admin`, `/logout` | Sets or clears the sign-in cookie |
+| `GET /api/products` | Lists products with price and stock |
+| `POST /api/orders` | Places an order: `{"customerName": "Asha", "city": "Jaipur", "items": [{"productId": "mouse", "quantity": 1}]}` |
+| `GET /api/orders`, `GET /api/orders/{id}` | Your own orders |
+| `POST /api/orders/{id}/pay` | Demo payment: `{"approve": true}` or `false` |
+| `POST /api/orders/{id}/cancel` | Cancels before shipping |
+| `GET /api/orders/{id}/trace`, `GET /api/stock/trace/{id}` | The messages of one order, seen from each service |
+| `/api/admin/...`, `POST /api/products/...` | Sales, orders, prices and stock, for admins |
 
 ## Folders
 
 ```
-src/OrderApi       Orders, live order status
-src/StockService   Products, stock reservation, live stock
-src/Shared         Message types, outbox, queue reader
+src/OrderApi       Orders, accounts, payments, dashboard numbers
+src/StockService   Products, prices, stock reservation
+src/Shared         Message types, outbox, queue reader, sign-in
 web                React page
 tests              Automated tests
 docs               Study guide, deployment steps
@@ -109,9 +127,10 @@ New to the code? Start with the [study guide](docs/STUDY-GUIDE.md).
 
 ## Known limits
 
-- There is no login, so everyone sees all orders.
-- Retries happen at once, with no wait between attempts.
-- Each service should run as one copy. With several copies, the outbox can send a message twice. That is safe, because duplicates are skipped, but wasteful. Live updates would also need a SignalR backplane.
+- The payment is only a button. A real one would use a payment provider and its webhooks.
+- The live events need a SignalR backplane when a service runs as several copies. Without it an event can reach only some browsers. A waiting order is also checked every 1.5 seconds, so it does not get stuck on screen.
+- With several copies the outbox can send a message twice. That is safe, because duplicates are skipped, but wasteful.
 - Old rows in the outbox and processed-message tables are never deleted.
+- A lost password cannot be reset, because the store sends no email.
 
 An [earlier version](https://github.com/VS476073/order-processing-system/tree/ed82a6e) used Azure Service Bus instead of RabbitMQ.

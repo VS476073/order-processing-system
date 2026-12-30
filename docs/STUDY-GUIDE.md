@@ -4,15 +4,20 @@ Read the code in this order, break it on purpose, then change it. You know the p
 
 ## 1. Follow one order through the code
 
+Open the **Live system** page, choose "Everything works", and keep it next to the code.
+
 | Step | File | What to notice |
 | --- | --- | --- |
-| 1 | `web/src/OrderForm.jsx` | The form sends the order, then reloads the list |
-| 2 | `src/OrderApi/Orders/OrderEndpoints.cs` | `CreateAsync` saves the order and its message with one `SaveChangesAsync` |
+| 1 | `web/src/pages/Checkout.jsx` | The browser sends product ids and quantities, never a price |
+| 2 | `src/OrderApi/Orders/OrderEndpoints.cs` | The order and its message are saved with one `SaveChangesAsync` |
 | 3 | `src/Shared/Messaging/OutboxPublisher.cs` | A background loop sends unsent messages |
-| 4 | `src/Shared/Messaging/QueueConsumer.cs` | Handled, tried again or dead-lettered: every message ends in one of these |
-| 5 | `src/StockService/Stock/OrderPlacedHandler.cs` | One transaction covers the stock, the message id and the reply |
-| 6 | `src/OrderApi/Orders/StockResultHandler.cs` | The status is saved first, then sent to browsers |
-| 7 | `web/src/useLiveOrders.js` | The page reloads after a reconnect, because missed events are lost |
+| 4 | `src/Shared/Messaging/QueueConsumer.cs` | Handled, retried or dead-lettered: every message ends in one of these |
+| 5 | `src/Shared/Messaging/MessageProcessor.cs` | One transaction covers the work and the message id |
+| 6 | `src/StockService/Stock/OrderPlacedHandler.cs` | Every item is reserved, or none, and the price is decided here |
+| 7 | `src/OrderApi/Orders/StockResultHandler.cs` | The status is saved first, then sent to the browser |
+| 8 | `web/src/lib/live.js` | An event only says "something changed", and the page loads the new data |
+
+Then read the parts around it: `Data/Order.cs` (which status may follow which), `Orders/OrderSteps.cs` (pay and cancel), `Shared/ShopAuth.cs` (sign-in and roles) and `Admin/AdminEndpoints.cs` (sales numbers).
 
 ## 2. The ideas behind it
 
@@ -24,7 +29,15 @@ Read the code in this order, break it on purpose, then change it. You know the p
 
 **Idempotency.** Handling a message twice has the same effect as handling it once. Here, each service stores the ids it has handled. The id is saved in the same transaction as the work, so one cannot be saved without the other.
 
-**Dead-letter queue.** A message that can never succeed would block or loop forever. After 5 attempts it is moved aside for a person to look at.
+**Retry queue.** A crash is often short, so trying again at once does not help. A failed message waits 2 seconds in a queue that nobody reads. When its time is up, RabbitMQ moves it back.
+
+**Dead-letter queue.** A message that can never succeed would loop forever. After 5 attempts it is moved aside for a person to look at, and the order is rejected so the customer is not left waiting.
+
+**Compensation.** The two services have separate databases, so one transaction cannot cover both. When an order is cancelled, a new message tells the Stock service to put the items back. This is the idea behind a saga.
+
+**Optimistic concurrency.** Pay and cancel can arrive together. PostgreSQL gives every row a version (`xmin`). The second save sees a different version than it read, and fails instead of overwriting the first.
+
+**Login cookie.** After signing in, the browser holds a signed token (JWT) in a cookie that JavaScript cannot read. Each service checks the signature itself, so neither has to ask the other who you are.
 
 **Publisher confirms and acknowledgements.** The sender waits until RabbitMQ says it stored the message. The reader tells RabbitMQ when a message was handled, and until then RabbitMQ keeps it. Without both, a crash could lose a message.
 
@@ -34,17 +47,19 @@ Read the code in this order, break it on purpose, then change it. You know the p
 
 Start everything with `docker compose up --build -d` and open <http://localhost:8080>. The `queue-tool.cs` commands need the .NET 10 SDK. They are written for Bash or Git Bash, because PowerShell can treat the quotes differently.
 
-**Stop RabbitMQ.** Place an order while it is off. It stays Pending. Start it again, and the order is confirmed within about half a minute.
+**Stop RabbitMQ.** Place an order while it is off. It stays on "Checking stock". Start it again, and it is ready to pay within about half a minute.
 
 ```bash
 docker compose stop rabbitmq
 docker compose start rabbitmq
 ```
 
+**Use the Live system page.** Try all four tests and explain each step in your own words before you read the text under it.
+
 **Send the same message three times.** Keyboard stock goes down by 2, not 6. The page shows it live.
 
 ```bash
-dotnet run scripts/queue-tool.cs send order-placed dup-1 '{"OrderId":"11111111-1111-1111-1111-111111111111","ProductId":"keyboard","Quantity":2}' 3
+dotnet run scripts/queue-tool.cs send order-placed dup-1 '{"OrderId":"11111111-1111-1111-1111-111111111111","Items":[{"ProductId":"keyboard","Quantity":2}]}' 3
 ```
 
 **See a message fail 5 times.** That order id does not exist in the Order API, so the reply fails every time and ends up here:
@@ -60,18 +75,18 @@ dotnet run scripts/queue-tool.cs send order-placed bad-1 'not json'
 dotnet run scripts/queue-tool.cs dead-letters order-placed
 ```
 
-**Break a test.** In `OrderPlacedHandler.cs`, remove `&& p.Available >= message.Quantity` and run `dotnet test`. See which tests fail and why, then put it back.
+**Break a test.** In `OrderPlacedHandler.cs`, remove `&& p.Available >= item.Quantity` and run `dotnet test`. See which tests fail and why, then put it back.
 
 ## 4. Change it yourself
 
 Write these without help first. They go from easy to hard.
 
-1. Add a fourth product. You need a new migration: `dotnet tool restore`, then `dotnet ef migrations add AddProduct --project src/StockService`.
-2. Show the number of Pending, Confirmed and Rejected orders above the list.
-3. Add a filter by status to `GET /api/orders`, with a test.
+1. Add a category called "Lighting" and move the lamp into it. The product data needs a migration: `dotnet tool restore`, then `dotnet ef migrations add Lighting --project src/StockService`.
+2. Show the number of orders for each status in the dashboard.
+3. Let a buyer add a short note to an order, and show it to the admin. Add a test.
 4. Delete outbox rows that were sent more than 7 days ago.
-5. Let a customer cancel a Confirmed order and return its stock. You need a new message type, a new queue name and a new handler.
-6. Add login with JWT, so customers see only their own orders.
+5. Make the wait between retries longer each time: 2, 4, 8, then 16 seconds.
+6. Add product reviews. Only somebody whose order was delivered may write one.
 
 ## 5. Interview questions
 
@@ -107,7 +122,22 @@ So each one can change its tables without breaking the other. They share only th
 The overselling and duplicate protection depend on how a real database handles transactions and locks. An in-memory database would not prove that they work.
 </details>
 
+<details><summary>What happens if payment and cancel arrive at the same moment?</summary>
+
+Both read the order, but only the first save succeeds. The second fails on the row version, and the buyer is told that the order has changed.
+</details>
+
+<details><summary>Why is the token in a cookie and not in localStorage?</summary>
+
+JavaScript can read localStorage, so one injected script could steal the token. An HttpOnly cookie cannot be read by scripts, and SameSite=Strict stops other websites from using it.
+</details>
+
+<details><summary>Why does the React app use TanStack Query?</summary>
+
+Data from the server is kept in one shared cache. A live event marks it as outdated, and every screen that shows it refreshes. There is no copy to keep in step by hand.
+</details>
+
 <details><summary>What would you change for production?</summary>
 
-Add login, tracing across services, alerts on the dead-letter queue, a wait between retries, and migrations as a separate deployment step. Run RabbitMQ as a cluster, so one broken server does not stop the orders.
+Use a real payment provider, add tracing and alerts on the dead-letter queue, use a SignalR backplane, and run migrations as a separate deployment step. Run RabbitMQ as a cluster, so one broken server does not stop the orders.
 </details>
