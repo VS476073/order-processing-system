@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using OrderApi.Data;
 using Shared.Contracts;
@@ -13,7 +12,7 @@ public static class OrderSteps
     public static bool TryCancel(this OrdersDbContext db, Order order, string note)
     {
         var wasPaid = order.Status == OrderStatus.Paid;
-        if (!order.TryMoveTo(OrderStatus.Cancelled, wasPaid ? $"{note}. Demo payment refunded" : note))
+        if (!order.TryMoveTo(OrderStatus.Cancelled, wasPaid ? $"{note}. Payment refunded" : note))
         {
             return false;
         }
@@ -24,7 +23,7 @@ public static class OrderSteps
     }
 
     public static async Task<IResult> SaveStepAsync(
-        this OrdersDbContext db, Order order, bool moved, ClaimsPrincipal user,
+        this OrdersDbContext db, Order order, bool moved,
         OrderNotifier notifier, CancellationToken cancellationToken)
     {
         if (!moved)
@@ -43,7 +42,7 @@ public static class OrderSteps
         }
 
         await notifier.OrderChangedAsync(order, cancellationToken);
-        return Results.Ok(OrderResponse.From(order, user));
+        return Results.Ok(OrderResponse.From(order));
     }
 
     public static IResult NotPossible() =>

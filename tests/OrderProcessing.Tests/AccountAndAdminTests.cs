@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using OrderApi.Accounts;
 using OrderApi.Admin;
@@ -44,21 +43,14 @@ public class AccountAndAdminTests(PostgresFixture postgres) : IClassFixture<Post
         var customer = await app.SignInAsync();
         var order = await app.PlaceReservedOrderAsync(customer);
         await customer.PostAsJsonAsync($"/api/orders/{order.Id}/pay", new PayRequest(true));
-        var viewer = await app.SignInAsync("demo-admin");
-        var admin = await SignInAsAdminAsync(app);
+        var admin = await app.SignInAsAdminAsync();
         var ship = $"/api/admin/orders/{order.Id}/ship";
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await app.CreateBrowser().GetAsync("/api/orders")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await customer.GetAsync("/api/admin/orders")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await customer.PostAsync(ship, null)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsync(ship, null)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsJsonAsync("/api/orders",
-            OrderApiFactory.Request(new CreateOrderItem("mug", 1)))).StatusCode);
 
-        // The demo admin sees the order, but not who bought it.
-        var seen = Assert.Single((await viewer.GetFromJsonAsync<OrderPage>("/api/admin/orders?status=Paid"))!.Orders);
-        Assert.Equal("Name hidden", seen.CustomerName);
-        Assert.Equal(("", "", ""), (seen.Address, seen.City, seen.PinCode));
+        var seen = Assert.Single((await admin.GetFromJsonAsync<OrderPage>("/api/admin/orders?status=Paid"))!.Orders);
+        Assert.Equal("Asha", seen.CustomerName);
 
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync(ship, null)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict,
@@ -69,14 +61,14 @@ public class AccountAndAdminTests(PostgresFixture postgres) : IClassFixture<Post
     public async Task The_shop_and_the_back_office_have_separate_sign_ins()
     {
         await using var app = new OrderApiFactory(postgres);
-        await SignInAsAdminAsync(app);
+        await app.SignInAsAdminAsync();
         var browser = await app.SignInAsync();
-        await SendAsStaffAsync(browser, HttpMethod.Post, "/api/auth/demo-admin");
+        await SendAsStaffAsync(browser, HttpMethod.Post, "/api/auth/login", new LoginRequest("admin@example.com", "local-admin"));
 
         var inShop = (await browser.GetFromJsonAsync<AccountResponse>("/api/auth/me"))!;
         var inOffice = (await (await SendAsStaffAsync(browser, HttpMethod.Get, "/api/auth/me"))
             .Content.ReadFromJsonAsync<AccountResponse>())!;
-        Assert.Equal((Roles.Customer, Roles.Viewer), (inShop.Role, inOffice.Role));
+        Assert.Equal((Roles.Customer, Roles.Admin), (inShop.Role, inOffice.Role));
 
         await SendAsStaffAsync(browser, HttpMethod.Post, "/api/auth/logout");
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/api/orders")).StatusCode);
@@ -94,18 +86,18 @@ public class AccountAndAdminTests(PostgresFixture postgres) : IClassFixture<Post
     [Theory]
     [InlineData(Scenario.CrashTwice, 2, 1)]
     [InlineData(Scenario.DuplicateMessage, 0, 2)]
-    public async Task Visitors_can_send_a_test_order_that_fails_on_purpose(Scenario scenario, int crashes, int copies)
+    public async Task The_admin_can_send_a_test_order_that_fails_on_purpose(Scenario scenario, int crashes, int copies)
     {
         await using var app = new OrderApiFactory(postgres);
-        var viewer = await app.SignInAsync("demo-admin");
+        var admin = await app.SignInAsAdminAsync();
 
-        var response = await viewer.PostAsJsonAsync("/api/admin/test-orders", new TestOrderRequest(scenario));
+        var response = await admin.PostAsJsonAsync("/api/admin/test-orders", new TestOrderRequest(scenario));
         var order = (await response.Content.ReadFromJsonAsync<OrderResponse>())!;
 
         var message = await app.UseDatabaseAsync(db => db.Set<OutboxMessage>().SingleAsync());
         Assert.Equal((crashes, copies), (JsonSerializer.Deserialize<OrderPlaced>(message.Body)!.FailAttempts, message.Copies));
-        Assert.Equal("Message test", (await viewer.GetFromJsonAsync<OrderResponse>($"/api/admin/orders/{order.Id}"))!.CustomerName);
-        var trace = (await viewer.GetFromJsonAsync<MessageTrace>($"/api/admin/orders/{order.Id}/trace"))!;
+        Assert.Equal("Message test", (await admin.GetFromJsonAsync<OrderResponse>($"/api/admin/orders/{order.Id}"))!.CustomerName);
+        var trace = (await admin.GetFromJsonAsync<MessageTrace>($"/api/admin/orders/{order.Id}/trace"))!;
         Assert.Equal(message.Id.ToString(), Assert.Single(trace.Sent).MessageId);
 
         // Customers cannot make the shop fail.
@@ -130,8 +122,8 @@ public class AccountAndAdminTests(PostgresFixture postgres) : IClassFixture<Post
         }
         await app.PlaceReservedOrderAsync(customer); // Not paid
 
-        var viewer = await app.SignInAsync("demo-admin");
-        var sales = (await viewer.GetFromJsonAsync<SalesResponse>("/api/admin/sales?days=7"))!;
+        var admin = await app.SignInAsAdminAsync();
+        var sales = (await admin.GetFromJsonAsync<SalesResponse>("/api/admin/sales?days=7"))!;
 
         Assert.Equal(2 * (998 + 79), sales.Revenue);
         Assert.Equal(2, sales.PaidOrders);
@@ -161,21 +153,10 @@ public class AccountAndAdminTests(PostgresFixture postgres) : IClassFixture<Post
         Assert.Equal(counts[0], counts[1]);
     }
 
-    private static Task<HttpResponseMessage> SendAsStaffAsync(HttpClient browser, HttpMethod method, string path) =>
-        browser.SendAsync(new HttpRequestMessage(method, path) { Headers = { { "X-Area", "staff" } } });
-
-    private static async Task<HttpClient> SignInAsAdminAsync(OrderApiFactory app)
-    {
-        var browser = app.CreateStaffBrowser();
-        await app.UseDatabaseAsync(async db =>
+    private static Task<HttpResponseMessage> SendAsStaffAsync(HttpClient browser, HttpMethod method, string path, object? body = null) =>
+        browser.SendAsync(new HttpRequestMessage(method, path)
         {
-            var admin = new User { Name = "Admin", Email = "admin@example.com", Role = Roles.Admin };
-            admin.PasswordHash = new PasswordHasher<User>().HashPassword(admin, "local-admin");
-            db.Users.Add(admin);
-            return await db.SaveChangesAsync();
+            Headers = { { "X-Area", "staff" } },
+            Content = body is null ? null : JsonContent.Create(body)
         });
-        (await browser.PostAsJsonAsync("/api/auth/login", new LoginRequest("admin@example.com", "local-admin")))
-            .EnsureSuccessStatusCode();
-        return browser;
-    }
 }

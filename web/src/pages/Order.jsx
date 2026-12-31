@@ -63,8 +63,8 @@ export default function Order() {
 
 // There is no payment provider. The card decides what the "bank" answers.
 const CARDS = [
-  { name: 'Test card', text: 'No real money is used', works: true },
-  { name: 'Test card without money', text: 'The payment is declined, and you can try again', works: false },
+  { name: 'Card ending 4242', text: 'Enough balance for this order', works: true },
+  { name: 'Card ending 0002', text: 'No balance left, so the bank says no', works: false },
 ];
 
 function NextStep({ order }) {

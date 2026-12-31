@@ -1,10 +1,12 @@
 # Deskmate: an online store built on messages
 
-A store for desk products. You fill a cart, order, pay with a test card and follow the order to your door. Behind it, two .NET services work together only through RabbitMQ.
+A store for desk products. You fill a cart, order, pay and follow the order to your door. Behind it, two .NET services work together only through RabbitMQ.
 
 It is built to show what happens when things go wrong between services: crashes, duplicate messages, a message broker that is down, and two people who want the last item. The **Messages** page of the back office lets you cause these problems with test orders and see each step.
 
-**[Open the shop](https://order-processing-system-gilt.vercel.app)** or **[look around in the back office](https://order-processing-system-gilt.vercel.app/#/admin)**. The first visit can take up to a minute while the free servers wake up. Nothing is sold, charged or delivered, so do not enter real details.
+**[Open the shop](https://deskmate-store.vercel.app)**. The first visit can take up to a minute while the free servers wake up. Orders are simulated, so please use an example address.
+
+The back office of the live shop is private. To try it, [run the project](#run-it) on your computer, which takes one command.
 
 ![The front page: a desk where every item can be bought](docs/screenshot.png)
 
@@ -12,10 +14,10 @@ It is built to show what happens when things go wrong between services: crashes,
 
 - **Shop:** a desk where every item can be bought, by day and at night, search that forgives typing mistakes, filters that show how many products are behind each choice, live stock, saved products and a phone layout
 - **Products:** a picture gallery, specifications, and reviews that only people who received the product can write
-- **Orders:** two delivery options, a test payment that can succeed or be declined, a status timeline, cancelling with the stock given back, and an invoice to print
+- **Orders:** two delivery options, a simulated payment that can succeed or be declined, a status timeline, cancelling with the stock given back, and an invoice to print
 - **Courier:** paid orders ship and arrive by themselves within minutes, so every step can be watched
 - **Messages:** in the back office, follow one message through the services, queues, retries and the dead-letter queue
-- **Back office:** sales charts, orders to ship, prices and stock, separate from the shop and with its own sign-in. Anyone can look around, but only an admin can change things
+- **Back office:** sales charts, orders to ship, prices and stock, separate from the shop and with its own sign-in. Only the super admin can open it: the shop has no link to it, and the server refuses every request from anybody else
 
 ![A message that crashed and goes to the retry queue](docs/live-system.png)
 
@@ -37,7 +39,7 @@ flowchart LR
 1. The Order API saves the order as **Pending** and answers straight away.
 2. The Stock service reserves every item, or none, and answers with the prices.
 3. The order becomes **AwaitingPayment**, or **Rejected** when something is sold out.
-4. After the test payment it is **Paid**. A courier job, or an admin who is faster, moves it to **Shipped** and **Delivered**.
+4. After the payment it is **Paid**. A courier job, or an admin who is faster, moves it to **Shipped** and **Delivered**.
 5. A cancelled order, or one that is not paid within 15 minutes, gives its stock back.
 
 | Problem | How it is handled | Code |
@@ -66,7 +68,7 @@ Open <http://localhost:8080>. The first start downloads several images, so it ta
 
 You can look inside the queues at <http://localhost:15672> (login `guest` / `guest`).
 
-To manage orders and stock, sign in as `admin@example.com` with the password `local-admin`. This account exists only on your computer.
+The back office is at <http://localhost:8080/#/admin>. Sign in as `admin@example.com` with the password `local-admin`. This account exists only on your computer.
 
 To stop it, press Ctrl+C. To also delete the data, run `docker compose down -v`.
 
@@ -107,17 +109,17 @@ The tests run against a real PostgreSQL and RabbitMQ containers, so Docker must 
 
 | Request | What it does |
 | --- | --- |
-| `POST /api/auth/guest`, `/register`, `/login`, `/demo-admin`, `/logout` | Sets or clears the sign-in cookie. Requests with the header `X-Area: staff` use the separate cookie of the back office |
+| `POST /api/auth/guest`, `/register`, `/login`, `/logout` | Sets or clears the sign-in cookie. Requests with the header `X-Area: staff` use the separate cookie of the back office |
 | `GET /api/products` | Lists products with price and stock |
 | `POST /api/orders` | Places an order: `{"customerName": "Asha", "address": "1 Lake Road", "city": "Jaipur", "pinCode": "302001", "delivery": "Express", "items": [{"productId": "mouse", "quantity": 1}]}` |
 | `GET /api/orders`, `GET /api/orders/{id}` | Your own orders |
-| `POST /api/orders/{id}/pay` | Test payment: `{"approve": true}` or `false` |
+| `POST /api/orders/{id}/pay` | Simulated payment: `{"approve": true}` or `false` |
 | `POST /api/orders/{id}/cancel` | Cancels before shipping |
 | `POST /api/admin/test-orders` | Sends a test order that fails on purpose: `{"scenario": "CrashTwice"}` |
 | `GET /api/admin/orders/{id}/trace`, `GET /api/stock/trace/{id}` | The messages of one order, seen from each service |
 | `GET /api/reviews`, `GET /api/reviews/{productId}` | Average stars, and the reviews of one product |
 | `POST /api/reviews/{productId}` | Writes a review after delivery: `{"rating": 5, "text": "..."}` |
-| `/api/admin/...`, `POST /api/products/...` | Sales, orders, prices and stock, for admins |
+| `/api/admin/...`, `POST /api/products/...` | Sales, orders, prices and stock, for the super admin only |
 
 ## Folders
 

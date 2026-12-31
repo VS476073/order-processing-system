@@ -21,6 +21,7 @@ const PATHS = {
   plus: 'M12 5v14M5 12h14',
   minus: 'M5 12h14',
   check: 'M5 12.5 10 17 19 7',
+  info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5M12 8v.01',
   alert: 'M12 8v5M12 16.5v.01M12 3 2.5 20h19L12 3Z',
   arrow: 'M5 12h14M13 6l6 6-6 6',
 };

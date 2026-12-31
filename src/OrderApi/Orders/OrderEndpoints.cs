@@ -65,7 +65,7 @@ public static class OrderEndpoints
         await db.SaveChangesAsync(cancellationToken);
 
         // 202 Accepted: the order is saved, but stock has not been checked yet.
-        return Results.Accepted($"/api/orders/{order.Id}", OrderResponse.From(order, user));
+        return Results.Accepted($"/api/orders/{order.Id}", OrderResponse.From(order));
     }
 
     private static async Task<IResult> ListMineAsync(
@@ -78,14 +78,14 @@ public static class OrderEndpoints
             .Take(50)
             .ToListAsync(cancellationToken);
 
-        return Results.Ok(orders.Select(o => OrderResponse.From(o, user)));
+        return Results.Ok(orders.Select(o => OrderResponse.From(o)));
     }
 
     private static async Task<IResult> GetAsync(
         Guid id, ClaimsPrincipal user, OrdersDbContext db, CancellationToken cancellationToken)
     {
         var order = await FindMineAsync(id, user, db, cancellationToken);
-        return order is null ? Results.NotFound() : Results.Ok(OrderResponse.From(order, user));
+        return order is null ? Results.NotFound() : Results.Ok(OrderResponse.From(order));
     }
 
     private static async Task<IResult> PayAsync(
@@ -100,7 +100,7 @@ public static class OrderEndpoints
 
         if (request.Approve)
         {
-            return await db.SaveStepAsync(order, order.TryMoveTo(OrderStatus.Paid), user, notifier, cancellationToken);
+            return await db.SaveStepAsync(order, order.TryMoveTo(OrderStatus.Paid), notifier, cancellationToken);
         }
 
         if (order.Status != OrderStatus.AwaitingPayment)
@@ -121,7 +121,7 @@ public static class OrderEndpoints
         var order = await FindMineAsync(id, user, db, cancellationToken);
         return order is null
             ? Results.NotFound()
-            : await db.SaveStepAsync(order, db.TryCancel(order, "Cancelled by you"), user, notifier, cancellationToken);
+            : await db.SaveStepAsync(order, db.TryCancel(order, "Cancelled by you"), notifier, cancellationToken);
     }
 
     // Somebody else's order gives "not found", the same as an order that does not exist.

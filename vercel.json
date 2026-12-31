@@ -5,6 +5,14 @@
     "order-api": { "root": ".", "runtime": "container", "entrypoint": "src/OrderApi/Dockerfile" },
     "stock-service": { "root": ".", "runtime": "container", "entrypoint": "src/StockService/Dockerfile" }
   },
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "order-processing-system-gilt.vercel.app" }],
+      "destination": "https://deskmate-store.vercel.app/:path*",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     { "source": "/api/auth/(.*)", "destination": { "service": "order-api" } },
     { "source": "/api/orders", "destination": { "service": "order-api" } },

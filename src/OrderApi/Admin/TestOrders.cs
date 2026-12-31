@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using OrderApi.Data;
@@ -26,8 +25,6 @@ public record TestOrderRequest(Scenario Scenario);
 /// </summary>
 public static class TestOrders
 {
-    public const string CustomerName = "Message test";
-
     public static void MapTestOrders(this RouteGroupBuilder admin)
     {
         admin.MapPost("/test-orders", CreateAsync);
@@ -37,11 +34,11 @@ public static class TestOrders
     }
 
     private static async Task<IResult> CreateAsync(
-        TestOrderRequest request, ClaimsPrincipal user, OrdersDbContext db, CancellationToken cancellationToken)
+        TestOrderRequest request, OrdersDbContext db, CancellationToken cancellationToken)
     {
         var order = new Order
         {
-            CustomerName = CustomerName,
+            CustomerName = "Message test",
             Lines = [new OrderLine { ProductId = "mug", Quantity = 1 }],
             Events = [new OrderEvent { Status = OrderStatus.Pending }]
         };
@@ -59,13 +56,13 @@ public static class TestOrders
             copies: request.Scenario == Scenario.DuplicateMessage ? 2 : 1));
         await db.SaveChangesAsync(cancellationToken);
 
-        return Results.Accepted($"/api/admin/orders/{order.Id}", OrderResponse.From(order, user));
+        return Results.Accepted($"/api/admin/orders/{order.Id}", OrderResponse.From(order));
     }
 
     private static async Task<IResult> GetAsync(
-        Guid id, ClaimsPrincipal user, OrdersDbContext db, CancellationToken cancellationToken)
+        Guid id, OrdersDbContext db, CancellationToken cancellationToken)
     {
         var order = await db.Orders.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
-        return order is null ? Results.NotFound() : Results.Ok(OrderResponse.From(order, user));
+        return order is null ? Results.NotFound() : Results.Ok(OrderResponse.From(order));
     }
 }

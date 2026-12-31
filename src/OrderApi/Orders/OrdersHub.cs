@@ -14,7 +14,7 @@ public class OrdersHub : Hub
 
     public override async Task OnConnectedAsync()
     {
-        if (Context.User!.IsInRole(Roles.Admin) || Context.User!.IsInRole(Roles.Viewer))
+        if (Context.User!.IsInRole(Roles.Admin))
         {
             await Groups.AddToGroupAsync(Context.ConnectionId, AdminGroup);
         }
@@ -25,7 +25,7 @@ public class OrdersHub : Hub
 
 public record OrderChanged(Guid? UserId);
 
-/// <summary>Tells the buyer and open dashboards that an order changed. The page then loads it again.</summary>
+/// <summary>Tells the buyer and the back office that an order changed. The page then loads it again.</summary>
 public class OrderNotifier(ILiveUpdates<OrderChanged> updates)
 {
     public Task OrderChangedAsync(Order order, CancellationToken cancellationToken) =>

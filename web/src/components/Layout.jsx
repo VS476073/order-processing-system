@@ -16,7 +16,7 @@ export default function Layout() {
   const cart = useCartDrawer();
   const { pathname, search } = useLocation();
   const searchDialog = useRef(null);
-  useLiveUpdates(account?.role);
+  useLiveUpdates(Boolean(account));
 
   // Press / to search from anywhere.
   useEffect(() => {
@@ -90,10 +90,7 @@ export default function Layout() {
             <Link to="/account" viewTransition>Account</Link>
           </nav>
         </div>
-        <p className="small-print">
-          <span>A test shop: nothing is sold, charged or delivered.</span>
-          <Link to="/admin">Back office</Link>
-        </p>
+        <p className="small-print">© {new Date().getFullYear()} Deskmate</p>
       </footer>
 
       <nav className="tabs" aria-label="Main">

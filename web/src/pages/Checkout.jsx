@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import Icon from '../components/Icons.jsx';
 import { Empty, ErrorNote } from '../components/Notices.jsx';
 import ProductPicture from '../components/ProductPicture.jsx';
 import SignInBox from '../components/SignInBox.jsx';
@@ -40,12 +41,13 @@ export default function Checkout() {
   return (
     <div className="page">
       <h1>Checkout</h1>
+      {/* The only place that says so: here people would type real details. */}
+      <p className="notice"><Icon name="info" />Deskmate is a portfolio project. Orders are simulated and no payment is taken, so please use an example address.</p>
       <div className="split">
         {canShop(account) ? (
           <form onSubmit={handleSubmit} className="checkout">
             <section className="panel">
               <h2>Delivery address</h2>
-              <p className="hint">This is a test shop, so please use a made-up address.</p>
               <label>Name<input name="customerName" autoComplete="off" maxLength={100} required /></label>
               <label>Address<input name="address" autoComplete="off" maxLength={200} placeholder="House number and street" required /></label>
               <div className="two">

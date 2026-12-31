@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createHashRouter, redirect, RouterProvider } from 'react-router';
@@ -6,11 +6,6 @@ import '@fontsource-variable/host-grotesk';
 import './styles/base.css';
 import './styles/shop.css';
 import './styles/orders.css';
-import './styles/admin.css';
-import AdminOrders from './components/AdminOrders.jsx';
-import AdminSales from './components/AdminSales.jsx';
-import AdminStock from './components/AdminStock.jsx';
-import BackOffice from './components/BackOffice.jsx';
 import Layout from './components/Layout.jsx';
 import { newQueryClient } from './lib/queries.js';
 import { ShopProvider } from './lib/shop.jsx';
@@ -19,13 +14,22 @@ import Checkout from './pages/Checkout.jsx';
 import Help from './pages/Help.jsx';
 import Home from './pages/Home.jsx';
 import Invoice from './pages/Invoice.jsx';
-import Messages from './pages/Messages.jsx';
 import NotFound from './pages/NotFound.jsx';
 import Order from './pages/Order.jsx';
 import Orders from './pages/Orders.jsx';
 import Product from './pages/Product.jsx';
 import Saved from './pages/Saved.jsx';
 import Shop from './pages/Shop.jsx';
+
+// Customers never download the back office. Its pages follow only after the super admin has signed in.
+const BackOffice = lazy(() => import('./components/BackOffice.jsx'));
+const AdminOrders = lazy(() => import('./components/AdminOrders.jsx'));
+const AdminSales = lazy(() => import('./components/AdminSales.jsx'));
+const AdminStock = lazy(() => import('./components/AdminStock.jsx'));
+const Messages = lazy(() => import('./pages/Messages.jsx'));
+
+// After an update of the site the old files are gone, so a page that is still open loads again.
+window.addEventListener('vite:preloadError', () => window.location.reload());
 
 const queryClient = newQueryClient();
 
@@ -47,10 +51,10 @@ const router = createHashRouter([
       { path: '*', element: <NotFound /> },
     ],
   },
-  // Where the shop is run from: another look, another sign-in, and no way in from the shop's own menu.
+  // Where the shop is run from: another look, another sign-in, and no link from the shop.
   {
     path: '/admin',
-    element: <BackOffice />,
+    element: <Suspense><BackOffice /></Suspense>,
     children: [
       { index: true, element: <AdminSales /> },
       { path: 'orders', element: <AdminOrders /> },

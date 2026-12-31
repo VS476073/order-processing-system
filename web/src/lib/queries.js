@@ -1,5 +1,5 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, inBackOffice } from './api.js';
+import { api } from './api.js';
 import { CATALOGUE, featuredFirst } from './catalogue.js';
 
 // TanStack Query keeps the answers in a cache. Every screen that uses the same key shares one
@@ -27,11 +27,8 @@ export function useProducts() {
   return { products: data ?? CATALOGUE, live: Boolean(data), error, refetch };
 }
 
-// Visitors of the back office once shared the sign-in of the shop. There they count as signed out.
-const withoutVisitors = (account) => (account?.role === 'Viewer' && !inBackOffice() ? null : account);
-
 export const useAccount = () =>
-  useQuery({ queryKey: ['account'], queryFn: () => api('/auth/me'), staleTime: Infinity, select: withoutVisitors });
+  useQuery({ queryKey: ['account'], queryFn: () => api('/auth/me'), staleTime: Infinity });
 
 export const canShop = (account) => account?.role === 'Customer' || account?.role === 'Admin';
 

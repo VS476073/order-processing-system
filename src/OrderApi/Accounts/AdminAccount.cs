@@ -6,7 +6,7 @@ using Shared;
 namespace OrderApi.Accounts;
 
 /// <summary>
-/// Creates the shop owner's account from the ADMIN_EMAIL and ADMIN_PASSWORD settings.
+/// Creates the super admin from the ADMIN_EMAIL and ADMIN_PASSWORD settings.
 /// The public code therefore never contains a password that works on the live site.
 /// </summary>
 public class AdminAccount(
@@ -44,7 +44,7 @@ public class AdminAccount(
         var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
         if (user is null)
         {
-            user = new User { Name = "Shop admin", Email = email, Role = Roles.Admin };
+            user = new User { Name = "Super admin", Email = email, Role = Roles.Admin };
             db.Users.Add(user);
         }
 
@@ -56,6 +56,13 @@ public class AdminAccount(
         }
 
         user.Role = Roles.Admin;
+
+        // There is only one super admin. After a change of ADMIN_EMAIL the earlier one is a customer.
+        foreach (var earlier in await db.Users.Where(u => u.Role == Roles.Admin && u.Email != email).ToListAsync(cancellationToken))
+        {
+            earlier.Role = Roles.Customer;
+        }
+
         await db.SaveChangesAsync(cancellationToken);
     }
 }

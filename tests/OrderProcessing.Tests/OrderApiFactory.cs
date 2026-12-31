@@ -1,12 +1,15 @@
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using OrderApi.Accounts;
 using OrderApi.Data;
 using OrderApi.Orders;
+using Shared;
 using Shared.Contracts;
 using Shared.Messaging;
 
@@ -43,10 +46,26 @@ public class OrderApiFactory(PostgresFixture postgres) : WebApplicationFactory<O
         return browser;
     }
 
-    public async Task<HttpClient> SignInAsync(string endpoint = "guest")
+    /// <summary>A customer who shops as a guest.</summary>
+    public async Task<HttpClient> SignInAsync()
     {
-        var browser = endpoint == "demo-admin" ? CreateStaffBrowser() : CreateBrowser();
-        (await browser.PostAsync($"/api/auth/{endpoint}", null)).EnsureSuccessStatusCode();
+        var browser = CreateBrowser();
+        (await browser.PostAsync("/api/auth/guest", null)).EnsureSuccessStatusCode();
+        return browser;
+    }
+
+    public async Task<HttpClient> SignInAsAdminAsync()
+    {
+        await UseDatabaseAsync(async db =>
+        {
+            var admin = new User { Name = "Super admin", Email = "admin@example.com", Role = Roles.Admin };
+            admin.PasswordHash = new PasswordHasher<User>().HashPassword(admin, "local-admin");
+            db.Users.Add(admin);
+            return await db.SaveChangesAsync();
+        });
+        var browser = CreateStaffBrowser();
+        (await browser.PostAsJsonAsync("/api/auth/login", new LoginRequest("admin@example.com", "local-admin")))
+            .EnsureSuccessStatusCode();
         return browser;
     }
 

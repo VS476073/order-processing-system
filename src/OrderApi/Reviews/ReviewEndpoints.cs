@@ -27,7 +27,7 @@ public static class ReviewEndpoints
         reviews.MapGet("/", SummariesAsync);
         reviews.MapGet("/{productId}", ListAsync);
         reviews.MapPost("/{productId}", WriteAsync).RequireAuthorization(Policies.CanShop);
-        reviews.MapPost("/{id:guid}/remove", RemoveAsync).RequireAuthorization(Policies.CanManage);
+        reviews.MapPost("/{id:guid}/remove", RemoveAsync).RequireAuthorization(Policies.AdminOnly);
     }
 
     private static async Task<IResult> SummariesAsync(OrdersDbContext db, CancellationToken cancellationToken) =>

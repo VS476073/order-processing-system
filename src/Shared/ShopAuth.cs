@@ -14,16 +14,14 @@ namespace Shared;
 public static class Roles
 {
     public const string Customer = "Customer";
+    /// <summary>The super admin. There is one, set with ADMIN_EMAIL, and only this role opens the back office.</summary>
     public const string Admin = "Admin";
-    /// <summary>The demo admin: may look at the dashboard but not change anything.</summary>
-    public const string Viewer = "Viewer";
 }
 
 public static class Policies
 {
     public const string CanShop = "can-shop";
-    public const string CanViewAdmin = "can-view-admin";
-    public const string CanManage = "can-manage";
+    public const string AdminOnly = "admin-only";
 }
 
 /// <summary>
@@ -67,8 +65,7 @@ public static class ShopAuth
 
         builder.Services.AddAuthorizationBuilder()
             .AddPolicy(Policies.CanShop, policy => policy.RequireRole(Roles.Customer, Roles.Admin))
-            .AddPolicy(Policies.CanViewAdmin, policy => policy.RequireRole(Roles.Admin, Roles.Viewer))
-            .AddPolicy(Policies.CanManage, policy => policy.RequireRole(Roles.Admin));
+            .AddPolicy(Policies.AdminOnly, policy => policy.RequireRole(Roles.Admin));
     }
 
     public static void SignIn(this HttpContext context, Guid userId, string name, string role)

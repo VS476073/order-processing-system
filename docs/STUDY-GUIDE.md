@@ -4,7 +4,7 @@ Read the code in this order, break it on purpose, then change it. You know the p
 
 ## 1. Follow one order through the code
 
-Open the back office (the link is at the bottom of the shop), choose **Messages** and then "Everything works", and keep it next to the code.
+Start the project on your computer (see the README), open the back office at <http://localhost:8080/#/admin>, sign in as `admin@example.com` with `local-admin`, choose **Messages** and then "Everything works", and keep it next to the code.
 
 | Step | File | What to notice |
 | --- | --- | --- |

@@ -26,12 +26,12 @@ export default function Invoice() {
       </div>
       <article className="invoice panel">
         <header>
-          <div><strong className="logo">Deskmate</strong><p>Test invoice. Nothing was sold.</p></div>
+          <div><strong className="logo">Deskmate</strong><p>Portfolio project</p></div>
           <h1>Invoice {orderNumber(order.id)}</h1>
         </header>
         <div className="two">
           <div><h2>For</h2><address>{[order.customerName, order.address, `${order.city} ${order.pinCode}`].map((line) => <span key={line}>{line}</span>)}</address></div>
-          <div><h2>Paid on</h2><p>{day(paid.at)} by test card</p>{order.status === 'Cancelled' && <p><b>Cancelled and refunded</b></p>}</div>
+          <div><h2>Paid on</h2><p>{day(paid.at)} by card ending 4242</p>{order.status === 'Cancelled' && <p><b>Cancelled and refunded</b></p>}</div>
         </div>
         <div className="table-scroll">
           <table>

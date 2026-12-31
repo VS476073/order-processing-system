@@ -55,7 +55,6 @@ public static class AccountEndpoints
         limited.MapPost("/register", RegisterAsync);
         limited.MapPost("/login", LoginAsync);
         limited.MapPost("/guest", GuestAsync);
-        limited.MapPost("/demo-admin", DemoAdmin);
     }
 
     private static IResult Me(ClaimsPrincipal user) =>
@@ -93,7 +92,7 @@ public static class AccountEndpoints
 
         if (context.IsFromBackOffice() && user.Role != Roles.Admin)
         {
-            return Results.Problem("This account is for the shop. The back office needs an admin account.", statusCode: 403);
+            return Results.Problem("This account cannot open the back office.", statusCode: 403);
         }
 
         context.SignIn(user.Id, user.Name, user.Role);
@@ -104,13 +103,6 @@ public static class AccountEndpoints
     private static Task<IResult> GuestAsync(
         HttpContext context, OrdersDbContext db, CancellationToken cancellationToken) =>
         SaveAndSignInAsync(new User { Name = "Guest", Role = Roles.Customer }, context, db, cancellationToken);
-
-    /// <summary>Lets visitors look at the back office. This role cannot change anything.</summary>
-    private static AccountResponse DemoAdmin(HttpContext context)
-    {
-        context.SignIn(Guid.Empty, "Visitor", Roles.Viewer);
-        return new AccountResponse("Visitor", Roles.Viewer);
-    }
 
     private static async Task<IResult> SaveAndSignInAsync(
         User user, HttpContext context, OrdersDbContext db, CancellationToken cancellationToken)

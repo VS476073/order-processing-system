@@ -9,7 +9,6 @@ const QUESTIONS = [
   ['What happens if I do not pay?', 'We hold your items for 15 minutes. After that the order is cancelled and other people can buy them.'],
   ['Something is sold out. Will it come back?', 'Yes. The stock is filled up automatically every few minutes.'],
   ['Who writes the reviews?', 'Only people whose order was delivered. The store has no invented reviews, which is why many products have none yet.'],
-  ['Is this a real store?', 'No, it is a test shop. Nothing is sold, charged or delivered, so please do not enter real details.'],
 ];
 
 export default function Help() {

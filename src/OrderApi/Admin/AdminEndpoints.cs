@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using OrderApi.Data;
 using OrderApi.Orders;
@@ -28,37 +27,34 @@ public static class AdminEndpoints
 
     public static void MapAdminEndpoints(this IEndpointRouteBuilder app)
     {
-        var admin = app.MapGroup("/api/admin").RequireAuthorization(Policies.CanViewAdmin);
+        var admin = app.MapGroup("/api/admin").RequireAuthorization(Policies.AdminOnly);
         admin.MapGet("/sales", SalesAsync);
         admin.MapGet("/orders", ListOrdersAsync);
         admin.MapTestOrders();
         admin.MapPost("/orders/{id:guid}/ship", (
-            Guid id, ClaimsPrincipal user, OrdersDbContext db, OrderNotifier notifier, CancellationToken token) =>
-            MoveAsync(id, order => order.TryMoveTo(OrderStatus.Shipped), user, db, notifier, token))
-            .RequireAuthorization(Policies.CanManage);
+            Guid id, OrdersDbContext db, OrderNotifier notifier, CancellationToken token) =>
+            MoveAsync(id, order => order.TryMoveTo(OrderStatus.Shipped), db, notifier, token));
         admin.MapPost("/orders/{id:guid}/deliver", (
-            Guid id, ClaimsPrincipal user, OrdersDbContext db, OrderNotifier notifier, CancellationToken token) =>
-            MoveAsync(id, order => order.TryMoveTo(OrderStatus.Delivered), user, db, notifier, token))
-            .RequireAuthorization(Policies.CanManage);
+            Guid id, OrdersDbContext db, OrderNotifier notifier, CancellationToken token) =>
+            MoveAsync(id, order => order.TryMoveTo(OrderStatus.Delivered), db, notifier, token));
         admin.MapPost("/orders/{id:guid}/cancel", (
-            Guid id, ClaimsPrincipal user, OrdersDbContext db, OrderNotifier notifier, CancellationToken token) =>
-            MoveAsync(id, order => db.TryCancel(order, "Cancelled by the shop"), user, db, notifier, token))
-            .RequireAuthorization(Policies.CanManage);
+            Guid id, OrdersDbContext db, OrderNotifier notifier, CancellationToken token) =>
+            MoveAsync(id, order => db.TryCancel(order, "Cancelled by the shop"), db, notifier, token));
     }
 
     private static async Task<IResult> MoveAsync(
-        Guid id, Func<Order, bool> move, ClaimsPrincipal user, OrdersDbContext db,
+        Guid id, Func<Order, bool> move, OrdersDbContext db,
         OrderNotifier notifier, CancellationToken cancellationToken)
     {
         // Sample orders took no stock, so changing them would only create wrong numbers.
         var order = await db.Orders.FirstOrDefaultAsync(o => o.Id == id && !o.IsSample, cancellationToken);
         return order is null
             ? Results.NotFound()
-            : await db.SaveStepAsync(order, move(order), user, notifier, cancellationToken);
+            : await db.SaveStepAsync(order, move(order), notifier, cancellationToken);
     }
 
     private static async Task<IResult> ListOrdersAsync(
-        ClaimsPrincipal user, OrdersDbContext db, CancellationToken cancellationToken,
+        OrdersDbContext db, CancellationToken cancellationToken,
         OrderStatus? status = null, int page = 1)
     {
         var query = db.Orders.AsNoTracking().Where(o => status == null || o.Status == status);
@@ -69,7 +65,7 @@ public static class AdminEndpoints
             .Take(PageSize)
             .ToListAsync(cancellationToken);
 
-        return Results.Ok(new OrderPage(orders.Select(o => OrderResponse.From(o, user)).ToList(), total));
+        return Results.Ok(new OrderPage(orders.Select(o => OrderResponse.From(o)).ToList(), total));
     }
 
     private static async Task<IResult> SalesAsync(

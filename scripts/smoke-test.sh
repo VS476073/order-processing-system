@@ -14,13 +14,13 @@ wait_for_site() {
 }
 
 # The shop and the back office have their own sign-in cookie. A guest visit gives the first one,
-# looking around in the back office gives the second one.
+# the super admin of docker-compose.yml the second one.
 sign_in() {
-  COOKIE=$(cookie_from guest shop)
-  COOKIE="$COOKIE; $(cookie_from demo-admin staff)"
+  COOKIE=$(cookie_from guest shop '{}')
+  COOKIE="$COOKIE; $(cookie_from login staff "{\"email\":\"${ADMIN_EMAIL:-admin@example.com}\",\"password\":\"${ADMIN_PASSWORD:-local-admin}\"}")"
 }
 cookie_from() {
-  curl -sf -D - -o /dev/null -X POST "$BASE_URL/api/auth/$1" -H "X-Area: $2" | tr -d '\r' | sed -nE "s/^set-cookie: ($2_session=[^;]+).*/\1/Ip"
+  curl -sf -D - -o /dev/null -X POST "$BASE_URL/api/auth/$1" -H "X-Area: $2" -H 'Content-Type: application/json' -d "$3" | tr -d '\r' | sed -nE "s/^set-cookie: ($2_session=[^;]+).*/\1/Ip"
 }
 
 # send <path> [json]
@@ -54,8 +54,22 @@ test_order() {
 }
 id_of() { sed -E 's/^\{"id":"([^"]+)".*/\1/'; }
 
+# expect_refused <path> [cookie]
+expect_refused() {
+  local code
+  code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/api$1" -H 'X-Area: staff' -H "Cookie: ${2:-}")
+  case "$code" in 401|403) echo "OK: $1 refused with $code" ;; *) echo "FAIL: $1 answered $code"; exit 1 ;; esac
+}
+
 wait_for_site
 sign_in
+
+# Neither a visitor nor a guest who sends the shop's cookie as a back office cookie gets in.
+GUEST="staff_session=$(echo "$COOKIE" | sed -E 's/^shop_session=([^;]+).*/\1/')"
+for path in /admin/orders /admin/sales /stock/trace/11111111-1111-1111-1111-111111111111; do
+  expect_refused "$path"
+  expect_refused "$path" "$GUEST"
+done
 
 id=$(place_order mouse 1)
 expect_status "$id" AwaitingPayment "1 mouse"

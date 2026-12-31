@@ -33,7 +33,7 @@ export default function SignInBox({ title }) {
           <input name="password" type="password" minLength={isNew ? 8 : undefined} maxLength={100} required
             autoComplete={isNew ? 'new-password' : 'current-password'} />
         </label>
-        {isNew && <p className="hint">A made-up email is fine. Use a password you use nowhere else.</p>}
+        {isNew && <p className="hint">At least 8 characters, and best one you use nowhere else.</p>}
         {signIn.error && <p className="form-error" role="alert">{signIn.error.message}</p>}
         <button className="button large outline" disabled={signIn.isPending}>{isNew ? 'Create account' : 'Sign in'}</button>
       </form>

@@ -27,9 +27,9 @@ public static partial class ProductEndpoints
 
         // Only useful with an order id, which cannot be guessed, and it holds no personal data.
         app.MapGet("/api/stock/trace/{orderId:guid}", (Guid orderId, StockDbContext db, CancellationToken token) =>
-            MessageTrace.LoadAsync(db, orderId, token)).RequireAuthorization(Policies.CanViewAdmin);
+            MessageTrace.LoadAsync(db, orderId, token)).RequireAuthorization(Policies.AdminOnly);
 
-        var manage = products.MapGroup("").RequireAuthorization(Policies.CanManage);
+        var manage = products.MapGroup("").RequireAuthorization(Policies.AdminOnly);
         manage.MapPost("/", CreateAsync);
         manage.MapPost("/{id}/price", ChangePriceAsync);
         manage.MapPost("/{id}/stock", AdjustStockAsync);
