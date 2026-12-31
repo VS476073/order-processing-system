@@ -19,6 +19,8 @@
   --shadow: 0 20px 50px -20px light-dark(rgb(14 26 43 / .35), rgb(0 0 0 / .8));
   --ease: cubic-bezier(.2, .8, .2, 1);
   --gap: clamp(16px, 4vw, 48px);
+  /* Keeps full-width parts, such as the header, in line with the page on very wide screens. */
+  --side: max(var(--gap), (100vw - 1360px) / 2);
   accent-color: var(--accent);
 }
 :root[data-theme='dark'] { color-scheme: dark; }
@@ -92,7 +94,7 @@ b, strong { font-weight: 600; }
 /* Header */
 .demo-bar {
   display: flex; justify-content: space-between; align-items: center; gap: 16px;
-  padding: env(safe-area-inset-top) max(var(--gap), env(safe-area-inset-right)) 0 max(var(--gap), env(safe-area-inset-left));
+  padding: env(safe-area-inset-top) max(var(--side), env(safe-area-inset-right)) 0 max(var(--side), env(safe-area-inset-left));
   background: var(--deep); color: #cfdcec; font-size: .88rem;
 }
 .demo-bar nav { display: flex; gap: clamp(14px, 2vw, 26px); }
@@ -101,7 +103,7 @@ b, strong { font-weight: 600; }
 .top {
   position: sticky; top: 0; z-index: 20;
   display: flex; align-items: center; gap: clamp(16px, 2.4vw, 36px);
-  padding: 12px max(var(--gap), env(safe-area-inset-right)) 12px max(var(--gap), env(safe-area-inset-left));
+  padding: 12px max(var(--side), env(safe-area-inset-right)) 12px max(var(--side), env(safe-area-inset-left));
   background: var(--page); border-bottom: 1px solid var(--line);
   view-transition-name: top;
 }
@@ -139,7 +141,7 @@ b, strong { font-weight: 600; }
 dialog::backdrop { background: rgb(10 19 34 / .6); }
 
 /* Footer and the tab bar on phones */
-.bottom { margin-top: clamp(64px, 9vw, 120px); padding: clamp(40px, 5vw, 64px) var(--gap); background: var(--deep); color: #cfdcec; }
+.bottom { margin-top: clamp(64px, 9vw, 120px); padding: clamp(40px, 5vw, 64px) var(--side); background: var(--deep); color: #cfdcec; }
 .bottom-columns { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 32px; max-width: 1360px; margin: 0 auto; }
 .bottom .logo { display: inline-block; color: #fff; font-size: 1.8rem; }
 .bottom p { max-width: 36ch; }

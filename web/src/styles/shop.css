@@ -4,11 +4,11 @@
 .scene picture { position: absolute; inset: 0; transition: opacity .7s; }
 .scene picture.hidden { opacity: 0; }
 .scene img { width: 100%; height: 100%; object-fit: cover; }
-.hero-text { position: absolute; top: clamp(20px, 3.6vw, 64px); left: var(--gap); display: grid; justify-items: start; gap: clamp(8px, 1vw, 16px); }
+.hero-text { position: absolute; top: clamp(20px, 3.6vw, 64px); left: var(--side); display: grid; justify-items: start; gap: clamp(8px, 1vw, 16px); }
 .hero-text h1 { max-width: 13ch; font-size: clamp(2.1rem, 4.6vw, 5rem); font-weight: 600; letter-spacing: -.05em; line-height: .98; }
 .hero-text p { font-size: clamp(1rem, 1.3vw, 1.3rem); }
 .lamp-switch {
-  position: absolute; right: var(--gap); top: clamp(20px, 3.6vw, 64px); display: flex; align-items: center; gap: 8px;
+  position: absolute; right: var(--side); top: clamp(20px, 3.6vw, 64px); display: flex; align-items: center; gap: 8px;
   min-height: 44px; padding: 8px 16px; border-radius: 10px; background: light-dark(#0e1a2b, #ffd9a0); color: light-dark(#fff, #0e1a2b); font-weight: 600;
 }
 .spot { position: absolute; }
