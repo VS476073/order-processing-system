@@ -17,7 +17,7 @@ Open the **Live system** page, choose "Everything works", and keep it next to th
 | 7 | `src/OrderApi/Orders/StockResultHandler.cs` | The status is saved first, then sent to the browser |
 | 8 | `web/src/lib/live.js` | An event only says "something changed", and the page loads the new data |
 
-Then read the parts around it: `Data/Order.cs` (which status may follow which), `Orders/OrderSteps.cs` (pay and cancel), `Shared/ShopAuth.cs` (sign-in and roles) and `Admin/AdminEndpoints.cs` (sales numbers).
+Then read the parts around it: `Data/Order.cs` (which status may follow which), `Orders/OrderAutomation.cs` (unpaid orders and the demo courier), `Reviews/ReviewEndpoints.cs` (who may write a review), `Shared/Messaging/LiveUpdates.cs` (telling every copy), `Orders/OrderSteps.cs` (pay and cancel), `Shared/ShopAuth.cs` (sign-in and roles) and `Admin/AdminEndpoints.cs` (sales numbers).
 
 ## 2. The ideas behind it
 
@@ -40,6 +40,8 @@ Then read the parts around it: `Data/Order.cs` (which status may follow which), 
 **Login cookie.** After signing in, the browser holds a signed token (JWT) in a cookie that JavaScript cannot read. Each service checks the signature itself, so neither has to ask the other who you are.
 
 **Publisher confirms and acknowledgements.** The sender waits until RabbitMQ says it stored the message. The reader tells RabbitMQ when a message was handled, and until then RabbitMQ keeps it. Without both, a crash could lose a message.
+
+**Fanout exchange as a backplane.** A browser is connected to one copy of a service, but another copy may handle the change. Each copy has its own temporary queue on a fanout exchange, so RabbitMQ gives every copy the update. The work queues are the opposite: there, one message goes to one copy only.
 
 **Race condition.** If two orders read "1 left" at the same time, both could take it. `UPDATE ... WHERE Available >= quantity` checks and subtracts in one step, so only one succeeds.
 
@@ -86,7 +88,7 @@ Write these without help first. They go from easy to hard.
 3. Let a buyer add a short note to an order, and show it to the admin. Add a test.
 4. Delete outbox rows that were sent more than 7 days ago.
 5. Make the wait between retries longer each time: 2, 4, 8, then 16 seconds.
-6. Add product reviews. Only somebody whose order was delivered may write one.
+6. Let buyers mark a review as helpful, once for each person. The unique index on reviews in `OrdersDbContext.cs` shows how to stop a double click.
 
 ## 5. Interview questions
 
@@ -139,5 +141,5 @@ Data from the server is kept in one shared cache. A live event marks it as outda
 
 <details><summary>What would you change for production?</summary>
 
-Use a real payment provider, add tracing and alerts on the dead-letter queue, use a SignalR backplane, and run migrations as a separate deployment step. Run RabbitMQ as a cluster, so one broken server does not stop the orders.
+Use a real payment provider, add tracing and alerts on the dead-letter queue, and run migrations as a separate deployment step. Run RabbitMQ as a cluster, so one broken server does not stop the orders.
 </details>

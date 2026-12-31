@@ -3,10 +3,12 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import FlowMap from '../components/FlowMap.jsx';
 import Icon from '../components/Icons.jsx';
-import { ErrorNote } from '../components/Notices.jsx';
+import { Empty, ErrorNote } from '../components/Notices.jsx';
 import { api } from '../lib/api.js';
 import { orderNumber } from '../lib/format.js';
 import { canShop, useAccount, useAction, useOrder, useSignIn } from '../lib/queries.js';
+import { useShop } from '../lib/shop.jsx';
+import { useTitle } from '../lib/title.js';
 import { buildSteps } from '../lib/trace.js';
 
 const SCENARIOS = [
@@ -21,13 +23,13 @@ const clock = (date) => new Date(date).toLocaleTimeString('en-IN', { hour12: fal
 
 /** The messages of one order, joined from both services. Asks again until nothing is on its way. */
 function useTrace(id) {
-  const { data: order } = useOrder(id);
+  const { data: order, error: orderError } = useOrder(id);
   const busy = !order || order.status === 'Pending';
   const refetchInterval = busy ? 700 : 5000;
-  const orderPart = useQuery({ queryKey: ['orders', id, 'trace'], queryFn: () => api(`/orders/${id}/trace`), enabled: Boolean(id), refetchInterval });
-  const stockPart = useQuery({ queryKey: ['orders', id, 'stock-trace'], queryFn: () => api(`/stock/trace/${id}`), enabled: Boolean(id), refetchInterval });
+  const orderPart = useQuery({ queryKey: ['orders', id, 'trace'], queryFn: () => api(`/orders/${id}/trace`), enabled: Boolean(order), refetchInterval });
+  const stockPart = useQuery({ queryKey: ['orders', id, 'stock-trace'], queryFn: () => api(`/stock/trace/${id}`), enabled: Boolean(order), refetchInterval });
   const steps = useMemo(() => buildSteps(orderPart.data, stockPart.data), [orderPart.data, stockPart.data]);
-  return { order, steps, busy, error: orderPart.error ?? stockPart.error };
+  return { order, steps, busy, error: orderError ?? orderPart.error ?? stockPart.error };
 }
 
 export default function System() {
@@ -35,10 +37,16 @@ export default function System() {
   const navigate = useNavigate();
   const { data: account } = useAccount();
   const signIn = useSignIn();
+  const { say } = useShop();
+  useTitle('Live system');
+  const isDemoAdmin = account?.role === 'Viewer';
 
   const run = useAction(async (scenario) => {
-    if (!canShop(account)) await signIn.mutateAsync({ way: 'guest' });
-    return api('/orders', { customerName: 'Live system test', city: 'Demo', items: [{ productId: 'mug', quantity: 1 }], scenario });
+    if (!canShop(account)) {
+      await signIn.mutateAsync({ way: 'guest' });
+      if (isDemoAdmin) say('You are a guest now, because the demo admin cannot order');
+    }
+    return api('/orders', { customerName: 'Live system test', address: 'Sent from the live system page', city: 'Demo', pinCode: '302001', items: [{ productId: 'mug', quantity: 1 }], scenario });
   }, ['orders']);
 
   return (
@@ -47,6 +55,8 @@ export default function System() {
         <h1>Watch an order move</h1>
         <p>This store is two services that never call each other. They only send messages through RabbitMQ. Send a real order below, break something on purpose, and see what happens.</p>
       </div>
+
+      {isDemoAdmin && <p className="hint">You are signed in as the demo admin, who cannot order. Starting a test signs you in as a guest instead.</p>}
 
       <div className="scenarios">
         {SCENARIOS.map((scenario) => (
@@ -80,6 +90,10 @@ function Playback({ id }) {
     const timer = setTimeout(() => setShown(shown + 1), shown === 0 ? 100 : STEP_TIME);
     return () => clearTimeout(timer);
   }, [shown, steps.length]);
+
+  if (id && !order && [401, 404].includes(error?.status)) {
+    return <Empty icon="flow" title="Order not found" to="/system" action="Start a new test">You can only follow orders of your own account. Choose a test above to send a new one.</Empty>;
+  }
 
   const finished = shown > 0 && shown >= steps.length && !busy;
 

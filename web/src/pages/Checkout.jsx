@@ -1,32 +1,37 @@
-import { useNavigate } from 'react-router';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { Empty, ErrorNote } from '../components/Notices.jsx';
-import ProductArt from '../components/ProductArt.jsx';
-import { tone } from '../components/ProductCard.jsx';
+import ProductPicture from '../components/ProductPicture.jsx';
 import SignInBox from '../components/SignInBox.jsx';
 import { api } from '../lib/api.js';
+import { DELIVERY } from '../lib/delivery.js';
 import { money } from '../lib/format.js';
-import { canShop, useAccount, useAction, useProducts } from '../lib/queries.js';
+import { canShop, useAccount, useAction } from '../lib/queries.js';
 import { useShop } from '../lib/shop.jsx';
+import { useTitle } from '../lib/title.js';
 
 export default function Checkout() {
-  const { lines, total, clear } = useShop();
-  const { isPending } = useProducts();
+  useTitle('Checkout');
+  const { orderable, lines, total, clear } = useShop();
   const { data: account } = useAccount();
   const navigate = useNavigate();
+  const [delivery, setDelivery] = useState('Standard');
   const placeOrder = useAction((order) => api('/orders', order), ['orders']);
+  const fee = DELIVERY[delivery].fee(total);
 
-  if (lines.length === 0 && !isPending && !placeOrder.isSuccess) {
-    return <Empty title="Your cart is empty" to="/" action="Look around">Add something first, then check out.</Empty>;
+  if (orderable.length === 0 && !placeOrder.isSuccess) {
+    return <Empty icon="cart" title={lines.length > 0 ? 'Everything in your cart is sold out' : 'Your cart is empty'} to="/shop" action="Go to the shop">Add something first, then check out.</Empty>;
   }
 
   function handleSubmit(event) {
     event.preventDefault();
     const details = Object.fromEntries(new FormData(event.currentTarget));
     placeOrder.mutate(
-      { ...details, items: lines.map(({ product, quantity }) => ({ productId: product.id, quantity })) },
+      { ...details, delivery, items: orderable.map(({ product, quantity }) => ({ productId: product.id, quantity })) },
       {
         onSuccess: (order) => {
-          navigate(`/orders/${order.id}`, { viewTransition: true });
+          // "replace", so that back does not return to a checkout with an empty cart.
+          navigate(`/orders/${order.id}`, { replace: true, viewTransition: true });
           clear();
         },
       });
@@ -37,33 +42,55 @@ export default function Checkout() {
       <h1>Checkout</h1>
       <div className="split">
         {canShop(account) ? (
-          <form className="panel" onSubmit={handleSubmit}>
-            <h2>Where should it go?</h2>
-            <p className="hint">Nothing is delivered, so please do not enter real details.</p>
-            <label>Name<input name="customerName" autoComplete="off" maxLength={100} placeholder="Any name" required /></label>
-            <label>City<input name="city" autoComplete="off" maxLength={60} placeholder="Any city" required /></label>
+          <form onSubmit={handleSubmit} className="checkout">
+            <section className="panel">
+              <h2>Delivery address</h2>
+              <p className="hint">Nothing is delivered. Please use a made-up address.</p>
+              <label>Name<input name="customerName" autoComplete="off" maxLength={100} required /></label>
+              <label>Address<input name="address" autoComplete="off" maxLength={200} placeholder="House number and street" required /></label>
+              <div className="two">
+                <label>PIN code<input name="pinCode" autoComplete="off" inputMode="numeric" pattern="[1-9][0-9]{5}" maxLength={6} title="6 digits, not starting with 0" placeholder="302001" required /></label>
+                <label>City<input name="city" autoComplete="off" maxLength={60} required /></label>
+              </div>
+            </section>
+
+            <fieldset className="panel options">
+              <legend>Delivery</legend>
+              {Object.entries(DELIVERY).map(([key, option]) => (
+                <label key={key}>
+                  <input type="radio" name="deliveryChoice" checked={delivery === key} onChange={() => setDelivery(key)} />
+                  <span>{option.label}<small>About {option.minutes} minutes after payment</small></span>
+                  <b>{option.fee(total) ? money(option.fee(total)) : 'Free'}</b>
+                </label>
+              ))}
+            </fieldset>
+
             {placeOrder.error && <ErrorNote error={placeOrder.error} />}
-            <button className="button large" disabled={placeOrder.isPending || lines.length === 0}>
-              {placeOrder.isPending ? 'Placing order…' : 'Place order'}
+            <button className="button accent large" disabled={placeOrder.isPending}>
+              {placeOrder.isPending ? 'Placing order…' : `Place order for ${money(total + fee)}`}
             </button>
-            <p className="hint">We check the stock first. You pay on the next page.</p>
+            <p className="hint">We reserve your items first. You pay on the next page, and you can still <Link to="/help">cancel</Link>.</p>
           </form>
         ) : (
-          <SignInBox title={account ? 'The demo admin cannot order' : 'First, who is ordering?'} />
+          <SignInBox title={account ? 'The demo admin cannot order' : 'Who is ordering?'} />
         )}
 
         <aside className="panel summary">
           <h2>Your order</h2>
           <ul>
-            {lines.map(({ product, quantity }) => (
+            {orderable.map(({ product, quantity }) => (
               <li key={product.id}>
-                <span className={`thumb ${tone(product.category)}`}><ProductArt id={product.id} /></span>
+                <span className="thumb"><ProductPicture id={product.id} sizes="60px" /></span>
                 <span>{product.name}<small>{quantity} × {money(product.price)}</small></span>
                 <b>{money(product.price * quantity)}</b>
               </li>
             ))}
           </ul>
-          <p className="total"><span>Total</span><b>{money(total)}</b></p>
+          <dl className="sums">
+            <div><dt>Items</dt><dd>{money(total)}</dd></div>
+            <div><dt>{DELIVERY[delivery].label}</dt><dd>{fee ? money(fee) : 'Free'}</dd></div>
+            <div className="sum"><dt>Total</dt><dd>{money(total + fee)}</dd></div>
+          </dl>
         </aside>
       </div>
     </div>

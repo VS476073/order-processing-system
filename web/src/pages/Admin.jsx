@@ -5,6 +5,7 @@ import AdminStock from '../components/AdminStock.jsx';
 import { Loading } from '../components/Notices.jsx';
 import SignInBox from '../components/SignInBox.jsx';
 import { useAccount, useSignIn } from '../lib/queries.js';
+import { useTitle } from '../lib/title.js';
 
 const VIEWS = {
   sales: { label: 'Sales', View: AdminSales },
@@ -16,6 +17,7 @@ export default function Admin() {
   const { view = 'sales' } = useParams();
   const { data: account, isPending } = useAccount();
   const signIn = useSignIn();
+  useTitle('Dashboard');
 
   if (isPending) return <Loading what="the dashboard" />;
   if (account?.role !== 'Admin' && account?.role !== 'Viewer') {

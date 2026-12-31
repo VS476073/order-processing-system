@@ -10,7 +10,7 @@ import { ErrorNote, Loading } from './Notices.jsx';
 export default function AdminSales() {
   const [days, setDays] = useState(30);
   const [asTable, setAsTable] = useState(false);
-  const { data: products = [] } = useProducts();
+  const { products } = useProducts();
   // The old numbers stay on screen, slightly faded, while another period loads.
   const { data: sales, error, refetch, isPlaceholderData } = useQuery({
     queryKey: ['admin', 'sales', days],

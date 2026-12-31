@@ -1,60 +1,58 @@
 import { useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router';
+import { Link } from 'react-router';
+import { FREE_FROM } from '../lib/delivery.js';
 import { money, plural } from '../lib/format.js';
-import { useShop } from '../lib/shop.jsx';
+import { useCartDrawer, useShop } from '../lib/shop.jsx';
 import Icon from './Icons.jsx';
-import ProductArt from './ProductArt.jsx';
-import { tone } from './ProductCard.jsx';
+import ProductPicture from './ProductPicture.jsx';
 import QuantityPicker from './QuantityPicker.jsx';
 
 export default function CartDrawer() {
-  const { lines, count, total, setQuantity, cartOpen, setCartOpen } = useShop();
+  const { lines, orderable, count, total, setQuantity } = useShop();
+  const { isOpen, close, leaveTo } = useCartDrawer();
   const dialog = useRef(null);
-  const navigate = useNavigate();
 
   // A real <dialog> keeps the keyboard inside it, closes on Escape and blocks the page behind it.
   useEffect(() => {
-    if (cartOpen) dialog.current.showModal();
+    if (isOpen) dialog.current.showModal();
     else dialog.current.close();
-  }, [cartOpen]);
+  }, [isOpen]);
 
   return (
-    <dialog ref={dialog} className="drawer" aria-label="Cart" onClose={() => setCartOpen(false)}
-      onClick={(event) => event.target === dialog.current && setCartOpen(false)}>
+    <dialog ref={dialog} className="drawer" aria-label="Cart" onClose={() => isOpen && close()}
+      onClick={(event) => event.target === dialog.current && close()}>
       <div className="drawer-body">
         <header>
-          <h2>Cart</h2>
-          <button type="button" className="icon-button" aria-label="Close cart" onClick={() => setCartOpen(false)}>
-            <Icon name="close" />
-          </button>
+          <h2>Your cart</h2>
+          <button type="button" className="icon-button" aria-label="Close cart" onClick={close}><Icon name="close" /></button>
         </header>
 
         {lines.length === 0 ? (
           <div className="empty">
-            <ProductArt id="nothing" />
+            <span className="empty-icon"><Icon name="cart" size={34} /></span>
             <p>Your cart is empty.</p>
-            <button type="button" className="button" onClick={() => { setCartOpen(false); navigate('/'); }}>Look around</button>
+            <button type="button" className="button" onClick={() => leaveTo('/shop')}>Go to the shop</button>
           </div>
         ) : (
           <>
             <ul className="cart-lines">
-              {lines.map(({ product, quantity }) => (
+              {lines.map(({ product, quantity, wanted }) => (
                 <li key={product.id}>
-                  <span className={`thumb ${tone(product.category)}`}><ProductArt id={product.id} /></span>
+                  <Link to={`/product/${product.id}`} replace className="thumb" aria-label={product.name}><ProductPicture id={product.id} sizes="84px" /></Link>
                   <div>
                     <strong>{product.name}</strong>
-                    <span>{money(product.price * quantity)}</span>
-                    {quantity > product.available && <em className="warn">Only {product.available} in stock</em>}
-                    <QuantityPicker value={quantity} min={0} label={product.name}
-                      onChange={(next) => setQuantity(product.id, next)} />
+                    <b>{quantity > 0 ? money(product.price * quantity) : 'Sold out'}</b>
+                    {quantity > 0 && <QuantityPicker product={product} value={quantity} onChange={(next) => setQuantity(product.id, next)} />}
+                    <button type="button" className="link" onClick={() => setQuantity(product.id, 0)} aria-label={`Remove ${product.name}`}>Remove</button>
+                    {quantity > 0 && quantity < wanted && <em className="warn">You wanted {wanted}, but only {quantity} can be ordered now.</em>}
                   </div>
                 </li>
               ))}
             </ul>
             <footer>
+              <FreeDelivery total={total} />
               <p><span>{plural(count, 'item')}</span><b>{money(total)}</b></p>
-              <button type="button" className="button large"
-                onClick={() => { setCartOpen(false); navigate('/checkout'); }}>
+              <button type="button" className="button accent large" disabled={orderable.length === 0} onClick={() => leaveTo('/checkout')}>
                 Check out
               </button>
             </footer>
@@ -62,5 +60,15 @@ export default function CartDrawer() {
         )}
       </div>
     </dialog>
+  );
+}
+
+function FreeDelivery({ total }) {
+  const missing = FREE_FROM - total;
+  return (
+    <div className="free-delivery">
+      <p>{missing > 0 ? <>Add <b>{money(missing)}</b> more for free delivery</> : 'You have free standard delivery'}</p>
+      <progress value={Math.min(total, FREE_FROM)} max={FREE_FROM} aria-label="Progress to free delivery" />
+    </div>
   );
 }

@@ -2,8 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createHashRouter, RouterProvider } from 'react-router';
-import '@fontsource-variable/unbounded';
-import '@fontsource-variable/onest';
+import '@fontsource-variable/host-grotesk';
 import './styles/base.css';
 import './styles/shop.css';
 import './styles/orders.css';
@@ -13,10 +12,14 @@ import { ShopProvider } from './lib/shop.jsx';
 import Account from './pages/Account.jsx';
 import Admin from './pages/Admin.jsx';
 import Checkout from './pages/Checkout.jsx';
+import Help from './pages/Help.jsx';
+import Home from './pages/Home.jsx';
+import Invoice from './pages/Invoice.jsx';
 import NotFound from './pages/NotFound.jsx';
 import Order from './pages/Order.jsx';
 import Orders from './pages/Orders.jsx';
 import Product from './pages/Product.jsx';
+import Saved from './pages/Saved.jsx';
 import Shop from './pages/Shop.jsx';
 import System from './pages/System.jsx';
 
@@ -35,12 +38,16 @@ const router = createHashRouter([
   {
     element: <Layout />,
     children: [
-      { path: '/', element: <Shop /> },
+      { path: '/', element: <Home /> },
+      { path: '/shop', element: <Shop /> },
       { path: '/product/:id', element: <Product /> },
+      { path: '/saved', element: <Saved /> },
       { path: '/checkout', element: <Checkout /> },
       { path: '/account', element: <Account /> },
       { path: '/orders', element: <Orders /> },
       { path: '/orders/:id', element: <Order /> },
+      { path: '/orders/:id/invoice', element: <Invoice /> },
+      { path: '/help', element: <Help /> },
       { path: '/system/:id?', element: <System /> },
       { path: '/admin/:view?', element: <Admin /> },
       { path: '*', element: <NotFound /> },

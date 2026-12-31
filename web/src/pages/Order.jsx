@@ -1,12 +1,15 @@
 import { Link, useParams } from 'react-router';
 import Icon from '../components/Icons.jsx';
 import { Empty, ErrorNote, Loading } from '../components/Notices.jsx';
-import ProductArt from '../components/ProductArt.jsx';
+import ProductPicture from '../components/ProductPicture.jsx';
 import SignInBox from '../components/SignInBox.jsx';
 import Status, { STATUS } from '../components/Status.jsx';
 import { api } from '../lib/api.js';
 import { money, orderNumber, when } from '../lib/format.js';
+import { DELIVERY } from '../lib/delivery.js';
 import { useAccount, useAction, useOrder, useProducts } from '../lib/queries.js';
+import { useCartDrawer, useShop } from '../lib/shop.jsx';
+import { useTitle } from '../lib/title.js';
 
 const HAPPY_PATH = ['Pending', 'AwaitingPayment', 'Paid', 'Shipped', 'Delivered'];
 const STEP_TEXT = {
@@ -23,11 +26,12 @@ export default function Order() {
   const { id } = useParams();
   const { data: account } = useAccount();
   const { data: order, error, refetch } = useOrder(id);
+  useTitle(order && `Order ${orderNumber(order.id)}`);
 
   if (error?.status === 401 && !account) return <div className="page narrow"><SignInBox title="Sign in to see this order" /></div>;
   if (error && !order) {
     return error.status === 404
-      ? <Empty title="Order not found" to="/orders" action="Your orders">It may belong to another account.</Empty>
+      ? <Empty icon="box" title="Order not found" to="/orders" action="Your orders">It may belong to another account.</Empty>
       : <ErrorNote error={error} onRetry={refetch} />;
   }
   if (!order) return <Loading what="your order" />;
@@ -38,6 +42,9 @@ export default function Order() {
       <div className="order-title">
         <h1>Order {orderNumber(order.id)}</h1>
         <Status status={order.status} />
+        {order.events.some((event) => event.status === 'Paid') && (
+          <Link to={`/orders/${order.id}/invoice`} className="button small outline" viewTransition><Icon name="file" size={18} />Invoice</Link>
+        )}
       </div>
       <div className="split">
         <div>
@@ -94,15 +101,62 @@ function NextStep({ order }) {
   if (order.status === 'Paid') {
     return (
       <section className="panel next">
-        <h2>Paid. The shop ships it next</h2>
-        <p>You can still cancel until it is shipped. The items go back in stock and the demo payment is refunded.</p>
+        <h2>Thank you. The courier comes next</h2>
+        <p>This demo runs in fast motion: your order arrives about {DELIVERY[order.delivery].minutes} minutes after payment. Until it ships, you can cancel it for a full refund.</p>
         {cancel.error && <p className="form-error" role="alert">{cancel.error.message}</p>}
         <button type="button" className="button outline" disabled={busy} onClick={() => cancel.mutate()}>Cancel order</button>
       </section>
     );
   }
 
-  return null;
+  if (order.status === 'Shipped') {
+    return (
+      <section className="panel next">
+        <h2>Your order is on its way</h2>
+        <div className="progress-line" />
+        <p>The demo courier needs a few minutes. This page updates by itself.</p>
+      </section>
+    );
+  }
+
+  if (order.status === 'Delivered') {
+    return (
+      <section className="panel next">
+        <h2>Delivered. How is it?</h2>
+        <p>Open a product to write a review. Only people who received it can.</p>
+        <div className="buy-row">
+          {order.lines.map((line) => (
+            <Link key={line.productId} to={`/product/${line.productId}`} className="button outline" viewTransition>Review {(line.productName ?? line.productId).toLowerCase()}</Link>
+          ))}
+        </div>
+      </section>
+    );
+  }
+
+  return <Again order={order} />;
+}
+
+/** After a rejected or cancelled order nothing should be lost: the same items go back in the cart. */
+function Again({ order }) {
+  const { refill } = useShop();
+  const cart = useCartDrawer();
+  const rejected = order.status === 'Rejected';
+  const reason = order.events.at(-1)?.note;
+
+  return (
+    <section className="panel next">
+      <h2>{rejected ? 'We could not reserve your items' : 'This order is cancelled'}</h2>
+      <p>
+        {rejected
+          ? `${reason}. You have not paid anything. Put the items back in the cart and we fill in what is in stock now.`
+          : 'Nothing is left to pay. You can order the same items again.'}
+      </p>
+      <button type="button" className="button accent large"
+        onClick={() => { refill(order.lines); cart.open(); }}>
+        Put the items back in the cart
+      </button>
+    </section>
+  );
 }
 
 function Timeline({ order }) {
@@ -133,7 +187,7 @@ function Timeline({ order }) {
 }
 
 function Summary({ order }) {
-  const { data: products = [] } = useProducts();
+  const { products } = useProducts();
   const nameOf = (line) => line.productName ?? products.find((product) => product.id === line.productId)?.name ?? line.productId;
 
   return (
@@ -142,14 +196,19 @@ function Summary({ order }) {
       <ul>
         {order.lines.map((line) => (
           <li key={line.productId}>
-            <span className="thumb"><ProductArt id={line.productId} /></span>
+            <span className="thumb"><ProductPicture id={line.productId} sizes="60px" /></span>
             <span>{nameOf(line)}<small>{line.quantity}{line.unitPrice > 0 && ` × ${money(line.unitPrice)}`}</small></span>
             <b>{line.unitPrice > 0 && money(line.unitPrice * line.quantity)}</b>
           </li>
         ))}
       </ul>
-      {order.total > 0 && <p className="total"><span>Total</span><b>{money(order.total)}</b></p>}
-      <p className="hint">For {order.customerName}{order.city && `, ${order.city}`}</p>
+      {order.total > 0 && (
+        <dl className="sums">
+          <div><dt>{DELIVERY[order.delivery].label}</dt><dd>{order.deliveryFee ? money(order.deliveryFee) : 'Free'}</dd></div>
+          <div className="sum"><dt>Total</dt><dd>{money(order.total)}</dd></div>
+        </dl>
+      )}
+      <address>{[order.customerName, order.address, `${order.city} ${order.pinCode}`].filter((line) => line.trim()).map((line) => <span key={line}>{line}</span>)}</address>
     </aside>
   );
 }

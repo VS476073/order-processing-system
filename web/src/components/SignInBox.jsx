@@ -15,15 +15,15 @@ export default function SignInBox({ title }) {
   return (
     <section className="panel sign-in">
       <h2>{title}</h2>
-      <button type="button" className="button large" disabled={signIn.isPending} onClick={() => signIn.mutate({ way: 'guest' })}>
+      <button type="button" className="button accent large" disabled={signIn.isPending} onClick={() => signIn.mutate({ way: 'guest' })}>
         Continue as guest
       </button>
       <p className="hint">One click, no details needed. Your orders stay in this browser for 7 days.</p>
       <div className="divider"><span>or use an account</span></div>
 
       <div className="segments" role="group" aria-label="Account">
-        <button type="button" aria-pressed={!isNew} onClick={() => setIsNew(false)}>Sign in</button>
-        <button type="button" aria-pressed={isNew} onClick={() => setIsNew(true)}>Create account</button>
+        <button type="button" aria-pressed={!isNew} onClick={() => { setIsNew(false); signIn.reset(); }}>Sign in</button>
+        <button type="button" aria-pressed={isNew} onClick={() => { setIsNew(true); signIn.reset(); }}>Create account</button>
       </div>
 
       <form onSubmit={handleSubmit}>

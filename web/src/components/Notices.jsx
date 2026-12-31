@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import Icon from './Icons.jsx';
-import ProductArt from './ProductArt.jsx';
 
 /** Shown while something loads. Free hosting puts idle services to sleep, so a long wait is explained. */
 export function Loading({ what }) {
@@ -22,10 +21,10 @@ export function ErrorNote({ error, onRetry }) {
   );
 }
 
-export function Empty({ title, children, to, action }) {
+export function Empty({ icon = 'search', title, children, to, action }) {
   return (
     <div className="empty page">
-      <ProductArt id="nothing" />
+      <span className="empty-icon"><Icon name={icon} size={34} /></span>
       <h1>{title}</h1>
       <p>{children}</p>
       <Link className="button" to={to} viewTransition>{action}</Link>

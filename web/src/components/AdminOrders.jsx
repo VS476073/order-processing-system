@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api.js';
-import { money, orderNumber, plural, when } from '../lib/format.js';
+import { itemCount, money, orderNumber, when } from '../lib/format.js';
 import { useAction } from '../lib/queries.js';
 import { ErrorNote, Loading } from './Notices.jsx';
 import Status, { STATUS } from './Status.jsx';
@@ -33,6 +33,7 @@ export default function AdminOrders({ canManage }) {
           </button>
         ))}
       </div>
+      {canManage && <p className="hint">The demo courier ships and delivers paid orders by itself after a few minutes. You can be faster.</p>}
       {move.error && <ErrorNote error={move.error} />}
 
       <ul className={isPlaceholderData ? 'panel admin-list loading' : 'panel admin-list'}>
@@ -42,7 +43,7 @@ export default function AdminOrders({ canManage }) {
           return (
             <li key={order.id} className="admin-order">
               <span><strong>{orderNumber(order.id)}</strong><small>{when(order.createdAt)}</small></span>
-              <span>{order.customerName}<small>{[order.city, plural(order.lines.reduce((sum, line) => sum + line.quantity, 0), 'item')].filter(Boolean).join(', ')}</small></span>
+              <span>{order.customerName}<small>{[order.city, itemCount(order), order.delivery === 'Express' && 'Express'].filter(Boolean).join(', ')}</small></span>
               <Status status={order.status} />
               <b>{order.total > 0 && money(order.total)}</b>
               <span className="row-actions">

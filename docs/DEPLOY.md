@@ -27,6 +27,7 @@ To check it, place an order. It should change from "Checking stock" to "Ready to
 
 - **Sleep:** a service stops after about 5 minutes without visitors, so the first visit is slow.
 - **Messages move while the page is open.** Each service reads its queue only while it runs, and the page's live connections keep both running. An order sent with the page closed waits as Pending until somebody opens the page. For work that must run all the time, use an always-on host or a Vercel [Daemon](https://vercel.com/docs/daemons).
+- **The courier sleeps too.** A paid order ships and arrives while the services run. After a sleep it moves on with the next visit.
 - **Reconnects:** Vercel closes a live connection after 5 minutes at most. The page connects again by itself.
 - **Limits:** when the free monthly allowance is used up, Vercel pauses the services.
 

@@ -2,16 +2,17 @@ import { api } from '../lib/api.js';
 import { money } from '../lib/format.js';
 import { useAction, useProducts } from '../lib/queries.js';
 import { ErrorNote, Loading } from './Notices.jsx';
-import ProductArt from './ProductArt.jsx';
-import { StockNote, tone } from './ProductCard.jsx';
+import { StockNote } from './ProductCard.jsx';
+import ProductPicture from './ProductPicture.jsx';
 
 export default function AdminStock({ canManage }) {
-  const { data: products, error, refetch } = useProducts();
-  if (error && !products) return <ErrorNote error={error} onRetry={refetch} />;
-  if (!products) return <Loading what="the stock" />;
+  const { products, live, error, refetch } = useProducts();
+  if (error && !live) return <ErrorNote error={error} onRetry={refetch} />;
+  if (!live) return <Loading what="the stock" />;
 
   return (
     <>
+      <p className="hint">Products below a third of their full stock are filled up automatically every 10 minutes.</p>
       <ul className="panel admin-list">
         {[...products].sort((a, b) => a.available - b.available).map((product) => (
           <StockRow key={product.id} product={product} canManage={canManage} />
@@ -33,7 +34,7 @@ function StockRow({ product, canManage }) {
 
   return (
     <li className="stock-row">
-      <span className={`thumb ${tone(product.category)}`}><ProductArt id={product.id} /></span>
+      <span className="thumb"><ProductPicture id={product.id} sizes="60px" /></span>
       <span><strong>{product.name}</strong><small>{money(product.price)}</small></span>
       <span className="stock-level"><b>{product.available}</b> in stock <StockNote available={product.available} /></span>
       {canManage && (

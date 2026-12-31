@@ -10,8 +10,10 @@ It is built to show what happens when things go wrong between services: crashes,
 
 ## What it can do
 
-- **Shop:** an interactive desk, search with filters, live stock, cart, dark mode and a phone layout
-- **Orders:** a demo payment that can succeed or be declined, a status timeline, and cancel with the stock given back
+- **Shop:** a desk where every item can be bought, by day and at night, search that forgives typing mistakes, filters, live stock, saved products and a phone layout
+- **Products:** a picture gallery, specifications, and reviews that only people who received the product can write
+- **Orders:** two delivery options, a demo payment that can succeed or be declined, a status timeline, cancelling with the stock given back, and an invoice to print
+- **Courier:** paid orders ship and arrive by themselves within minutes, so every step can be watched
 - **Live system:** follow one message through the services, queues, retries and the dead-letter queue
 - **Dashboard:** sales charts, orders to ship, prices and stock. Anyone can open it as a read-only demo admin
 
@@ -35,7 +37,7 @@ flowchart LR
 1. The Order API saves the order as **Pending** and answers straight away.
 2. The Stock service reserves every item, or none, and answers with the prices.
 3. The order becomes **AwaitingPayment**, or **Rejected** when something is sold out.
-4. After the demo payment it is **Paid**, then an admin moves it to **Shipped** and **Delivered**.
+4. After the demo payment it is **Paid**. A demo courier, or an admin who is faster, moves it to **Shipped** and **Delivered**.
 5. A cancelled order, or one that is not paid within 15 minutes, gives its stock back.
 
 | Problem | How it is handled | Code |
@@ -47,6 +49,8 @@ flowchart LR
 | Two orders want the last item | Stock is checked and reduced in one SQL statement | [OrderPlacedHandler.cs](src/StockService/Stock/OrderPlacedHandler.cs) |
 | Somebody pays and cancels at the same moment | Each order row has a version, so only one change is saved | [OrderSteps.cs](src/OrderApi/Orders/OrderSteps.cs) |
 | Somebody changes the price in the browser | The browser sends only product ids. Prices come from the Stock service | [OrderPlacedHandler.cs](src/StockService/Stock/OrderPlacedHandler.cs) |
+| A service runs as two copies, and each browser is connected to only one | Changes go through a RabbitMQ fanout exchange, so every copy tells its own browsers | [LiveUpdates.cs](src/Shared/Messaging/LiveUpdates.cs) |
+| The server is still waking up | The page shows its built-in catalogue at once, and live prices and stock follow | [queries.js](web/src/lib/queries.js) |
 
 **Built with:** .NET 10, Entity Framework Core, PostgreSQL, RabbitMQ, SignalR, React, TanStack Query, Docker, xUnit, Testcontainers and GitHub Actions.
 
@@ -97,7 +101,7 @@ The page and both services run on Vercel, with PostgreSQL from Neon and RabbitMQ
 dotnet test
 ```
 
-The tests run against a real PostgreSQL container, so Docker must be running. `scripts/smoke-test.sh` checks the whole running system. GitHub Actions runs both on every push.
+The tests run against a real PostgreSQL and RabbitMQ containers, so Docker must be running. `scripts/smoke-test.sh` checks the whole running system. GitHub Actions runs both on every push.
 
 ## API
 
@@ -105,11 +109,13 @@ The tests run against a real PostgreSQL container, so Docker must be running. `s
 | --- | --- |
 | `POST /api/auth/guest`, `/register`, `/login`, `/demo-admin`, `/logout` | Sets or clears the sign-in cookie |
 | `GET /api/products` | Lists products with price and stock |
-| `POST /api/orders` | Places an order: `{"customerName": "Asha", "city": "Jaipur", "items": [{"productId": "mouse", "quantity": 1}]}` |
+| `POST /api/orders` | Places an order: `{"customerName": "Asha", "address": "1 Lake Road", "city": "Jaipur", "pinCode": "302001", "delivery": "Express", "items": [{"productId": "mouse", "quantity": 1}]}` |
 | `GET /api/orders`, `GET /api/orders/{id}` | Your own orders |
 | `POST /api/orders/{id}/pay` | Demo payment: `{"approve": true}` or `false` |
 | `POST /api/orders/{id}/cancel` | Cancels before shipping |
 | `GET /api/orders/{id}/trace`, `GET /api/stock/trace/{id}` | The messages of one order, seen from each service |
+| `GET /api/reviews`, `GET /api/reviews/{productId}` | Average stars, and the reviews of one product |
+| `POST /api/reviews/{productId}` | Writes a review after delivery: `{"rating": 5, "text": "..."}` |
 | `/api/admin/...`, `POST /api/products/...` | Sales, orders, prices and stock, for admins |
 
 ## Folders
@@ -119,6 +125,7 @@ src/OrderApi       Orders, accounts, payments, dashboard numbers
 src/StockService   Products, prices, stock reservation
 src/Shared         Message types, outbox, queue reader, sign-in
 web                React page
+tools              Python scripts that build and render the product pictures in 3D
 tests              Automated tests
 docs               Study guide, deployment steps
 ```
@@ -128,7 +135,7 @@ New to the code? Start with the [study guide](docs/STUDY-GUIDE.md).
 ## Known limits
 
 - The payment is only a button. A real one would use a payment provider and its webhooks.
-- The live events need a SignalR backplane when a service runs as several copies. Without it an event can reach only some browsers. A waiting order is also checked every 1.5 seconds, so it does not get stuck on screen.
+- The products are not real. Their pictures are 3D renders made with [Blender](tools/product-pictures), and their specifications are examples.
 - With several copies the outbox can send a message twice. That is safe, because duplicates are skipped, but wasteful.
 - Old rows in the outbox and processed-message tables are never deleted.
 - A lost password cannot be reset, because the store sends no email.
