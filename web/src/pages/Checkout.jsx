@@ -45,7 +45,7 @@ export default function Checkout() {
           <form onSubmit={handleSubmit} className="checkout">
             <section className="panel">
               <h2>Delivery address</h2>
-              <p className="hint">Nothing is delivered. Please use a made-up address.</p>
+              <p className="hint">This is a test shop, so please use a made-up address.</p>
               <label>Name<input name="customerName" autoComplete="off" maxLength={100} required /></label>
               <label>Address<input name="address" autoComplete="off" maxLength={200} placeholder="House number and street" required /></label>
               <div className="two">
@@ -72,7 +72,7 @@ export default function Checkout() {
             <p className="hint">We reserve your items first. You pay on the next page, and you can still <Link to="/help">cancel</Link>.</p>
           </form>
         ) : (
-          <SignInBox title={account ? 'The demo admin cannot order' : 'Who is ordering?'} />
+          <SignInBox title="Who is ordering?" />
         )}
 
         <aside className="panel summary">

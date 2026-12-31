@@ -1,17 +1,21 @@
 import { api } from '../lib/api.js';
 import { money } from '../lib/format.js';
-import { useAction, useProducts } from '../lib/queries.js';
+import { useAccount, useAction, useProducts } from '../lib/queries.js';
+import { useTitle } from '../lib/title.js';
 import { ErrorNote, Loading } from './Notices.jsx';
 import { StockNote } from './ProductCard.jsx';
 import ProductPicture from './ProductPicture.jsx';
 
-export default function AdminStock({ canManage }) {
+export default function AdminStock() {
+  useTitle('Stock');
+  const canManage = useAccount().data?.role === 'Admin';
   const { products, live, error, refetch } = useProducts();
   if (error && !live) return <ErrorNote error={error} onRetry={refetch} />;
   if (!live) return <Loading what="the stock" />;
 
   return (
     <>
+      <h1>Stock</h1>
       <p className="hint">Products below a third of their full stock are filled up automatically every 10 minutes.</p>
       <ul className="panel admin-list">
         {[...products].sort((a, b) => a.available - b.available).map((product) => (

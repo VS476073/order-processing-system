@@ -1,9 +1,20 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from './api.js';
+import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, inBackOffice } from './api.js';
 import { CATALOGUE, featuredFirst } from './catalogue.js';
 
 // TanStack Query keeps the answers in a cache. Every screen that uses the same key shares one
 // request, and a live event only has to mark a key as outdated to refresh all of them.
+
+/** The shop and the back office each have one, because they are signed in separately. */
+export const newQueryClient = () => new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      // Asking again does not help when the visitor is not signed in or the page does not exist.
+      retry: (failures, error) => !(error.status >= 400 && error.status < 500) && failures < 4,
+    },
+  },
+});
 
 const inOrder = (products) => [...products].sort(featuredFirst);
 
@@ -16,8 +27,11 @@ export function useProducts() {
   return { products: data ?? CATALOGUE, live: Boolean(data), error, refetch };
 }
 
+// Visitors of the back office once shared the sign-in of the shop. There they count as signed out.
+const withoutVisitors = (account) => (account?.role === 'Viewer' && !inBackOffice() ? null : account);
+
 export const useAccount = () =>
-  useQuery({ queryKey: ['account'], queryFn: () => api('/auth/me'), staleTime: Infinity });
+  useQuery({ queryKey: ['account'], queryFn: () => api('/auth/me'), staleTime: Infinity, select: withoutVisitors });
 
 export const canShop = (account) => account?.role === 'Customer' || account?.role === 'Admin';
 

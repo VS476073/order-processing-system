@@ -91,6 +91,11 @@ public static class AccountEndpoints
             return Results.Problem("The email or password is not correct.", statusCode: 401);
         }
 
+        if (context.IsFromBackOffice() && user.Role != Roles.Admin)
+        {
+            return Results.Problem("This account is for the shop. The back office needs an admin account.", statusCode: 403);
+        }
+
         context.SignIn(user.Id, user.Name, user.Role);
         return Results.Ok(new AccountResponse(user.Name, user.Role));
     }
@@ -100,11 +105,11 @@ public static class AccountEndpoints
         HttpContext context, OrdersDbContext db, CancellationToken cancellationToken) =>
         SaveAndSignInAsync(new User { Name = "Guest", Role = Roles.Customer }, context, db, cancellationToken);
 
-    /// <summary>Lets visitors look at the dashboard. This role cannot change anything.</summary>
+    /// <summary>Lets visitors look at the back office. This role cannot change anything.</summary>
     private static AccountResponse DemoAdmin(HttpContext context)
     {
-        context.SignIn(Guid.Empty, "Demo admin", Roles.Viewer);
-        return new AccountResponse("Demo admin", Roles.Viewer);
+        context.SignIn(Guid.Empty, "Visitor", Roles.Viewer);
+        return new AccountResponse("Visitor", Roles.Viewer);
     }
 
     private static async Task<IResult> SaveAndSignInAsync(

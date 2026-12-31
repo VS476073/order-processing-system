@@ -16,7 +16,7 @@ Vercel's support for containers and for several services in one project is in be
 2. **Database:** in the project, open **Storage**, add **Neon** on its free plan and connect it to the project. This sets `DATABASE_URL_UNPOOLED`. The services create their own databases and tables when they start.
 3. **Queue:** create a CloudAMQP instance. In the Vercel project, open **Settings > Environment Variables** and add its AMQP URL as `CLOUDAMQP_URL`. Mark it as sensitive.
 4. **Port:** add `PORT` with the value `8080`, the port that the .NET containers listen on.
-5. **Admin login (optional):** add `ADMIN_EMAIL` and `ADMIN_PASSWORD`, and mark the password as sensitive. The account is created when the Order API starts. Without them only the read-only demo admin works.
+5. **Admin login (optional):** add `ADMIN_EMAIL` and `ADMIN_PASSWORD`, and mark the password as sensitive. The account is created when the Order API starts. Without them visitors can only look around in the back office.
 6. **Redeploy**, because settings only apply to new deployments.
 
 Never commit the database or queue address. Both contain a password. The key that signs the login cookie is made from the database address, so a new database password signs everybody out.

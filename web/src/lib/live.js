@@ -76,8 +76,8 @@ const STOCK_KEYS = ['products'];
 const ORDER_KEYS = ['orders', 'admin'];
 
 /** Prices and stock are live for everybody, orders only after signing in. */
-export function useLiveUpdates(accountRole) {
+export function useLiveUpdates(accountRole, ordersUrl = '/hubs/orders') {
   const stock = useHub('/hubs/stock', 'stockUpdated', STOCK_KEYS, true);
-  const orders = useHub('/hubs/orders', 'orderUpdated', ORDER_KEYS, Boolean(accountRole));
+  const orders = useHub(ordersUrl, 'orderUpdated', ORDER_KEYS, Boolean(accountRole));
   return stock && (orders || !accountRole);
 }

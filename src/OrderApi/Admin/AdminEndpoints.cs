@@ -31,6 +31,7 @@ public static class AdminEndpoints
         var admin = app.MapGroup("/api/admin").RequireAuthorization(Policies.CanViewAdmin);
         admin.MapGet("/sales", SalesAsync);
         admin.MapGet("/orders", ListOrdersAsync);
+        admin.MapTestOrders();
         admin.MapPost("/orders/{id:guid}/ship", (
             Guid id, ClaimsPrincipal user, OrdersDbContext db, OrderNotifier notifier, CancellationToken token) =>
             MoveAsync(id, order => order.TryMoveTo(OrderStatus.Shipped), user, db, notifier, token))

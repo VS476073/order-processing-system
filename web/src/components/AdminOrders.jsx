@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api.js';
 import { itemCount, money, orderNumber, when } from '../lib/format.js';
-import { useAction } from '../lib/queries.js';
+import { useAccount, useAction } from '../lib/queries.js';
+import { useTitle } from '../lib/title.js';
 import { ErrorNote, Loading } from './Notices.jsx';
 import Status, { STATUS } from './Status.jsx';
 
@@ -10,7 +12,9 @@ const PAGE_SIZE = 20;
 const NEXT_STEP = { Paid: { path: 'ship', label: 'Ship' }, Shipped: { path: 'deliver', label: 'Mark delivered' } };
 const CAN_CANCEL = ['AwaitingPayment', 'Paid'];
 
-export default function AdminOrders({ canManage }) {
+export default function AdminOrders() {
+  useTitle('Orders');
+  const canManage = useAccount().data?.role === 'Admin';
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const { data, error, refetch, isPlaceholderData } = useQuery({
@@ -26,6 +30,7 @@ export default function AdminOrders({ canManage }) {
 
   return (
     <>
+      <h1>Orders</h1>
       <div className="chips" role="group" aria-label="Status">
         {['', ...Object.keys(STATUS)].map((option) => (
           <button key={option} type="button" aria-pressed={status === option} onClick={() => { setStatus(option); setPage(1); }}>
@@ -33,7 +38,7 @@ export default function AdminOrders({ canManage }) {
           </button>
         ))}
       </div>
-      {canManage && <p className="hint">The demo courier ships and delivers paid orders by itself after a few minutes. You can be faster.</p>}
+      {canManage && <p className="hint">The courier ships and delivers paid orders by itself after a few minutes. You can be faster.</p>}
       {move.error && <ErrorNote error={move.error} />}
 
       <ul className={isPlaceholderData ? 'panel admin-list loading' : 'panel admin-list'}>
@@ -47,10 +52,11 @@ export default function AdminOrders({ canManage }) {
               <Status status={order.status} />
               <b>{order.total > 0 && money(order.total)}</b>
               <span className="row-actions">
-                {order.isSample ? <small>Sample</small> : canManage && (
+                {order.isSample ? <small>Sample</small> : (
                   <>
-                    {next && <button type="button" className="button small" disabled={move.isPending} onClick={() => move.mutate({ id: order.id, path: next.path })}>{next.label}</button>}
-                    {CAN_CANCEL.includes(order.status) && <button type="button" className="button small outline" disabled={move.isPending} onClick={() => move.mutate({ id: order.id, path: 'cancel' })}>Cancel</button>}
+                    <Link to={`/admin/messages/${order.id}`} className="button small outline">Messages</Link>
+                    {canManage && next && <button type="button" className="button small" disabled={move.isPending} onClick={() => move.mutate({ id: order.id, path: next.path })}>{next.label}</button>}
+                    {canManage && CAN_CANCEL.includes(order.status) && <button type="button" className="button small outline" disabled={move.isPending} onClick={() => move.mutate({ id: order.id, path: 'cancel' })}>Cancel</button>}
                   </>
                 )}
               </span>

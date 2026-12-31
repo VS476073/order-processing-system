@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 // The same map in two shapes: side by side on a wide screen, top to bottom on a phone.
 const WIDE = {
-  box: '0 22 960 340',
+  box: '0 10 960 352',
   api: [150, 215], stock: [810, 215], outgoing: [480, 105], returning: [480, 325], retry: [700, 60], dead: [890, 60],
   pipes: ['M245 180 C320 105 360 105 480 105 S640 105 715 180', 'M715 250 C640 325 600 325 480 325 S320 325 245 250'],
   sides: ['M770 160 C750 120 730 100 712 84', 'M850 160 C870 120 880 100 886 86'],

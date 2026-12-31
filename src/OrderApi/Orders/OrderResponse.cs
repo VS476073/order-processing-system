@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using OrderApi.Admin;
 using OrderApi.Data;
 using Shared;
 
@@ -25,12 +26,13 @@ public record OrderResponse(
 {
     public static OrderResponse From(Order order, ClaimsPrincipal viewer)
     {
-        // Anyone can open the demo dashboard, so it never shows a real buyer's details.
-        var hideBuyer = viewer.IsInRole(Roles.Viewer) && !order.IsSample;
+        // Anyone can look at the back office, so it never shows a real buyer's details.
+        var isTest = order.UserId is null && order.CustomerName == TestOrders.CustomerName;
+        var hideBuyer = viewer.IsInRole(Roles.Viewer) && !order.IsSample && !isTest;
 
         return new OrderResponse(
             order.Id,
-            hideBuyer ? "Hidden in the demo" : order.CustomerName,
+            hideBuyer ? "Name hidden" : order.CustomerName,
             hideBuyer ? "" : order.Address,
             hideBuyer ? "" : order.City,
             hideBuyer ? "" : order.PinCode,

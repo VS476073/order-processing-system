@@ -1,8 +1,12 @@
+/** The back office has its own sign-in, so the server must know where a request comes from. */
+export const inBackOffice = () => window.location.hash.startsWith('#/admin');
+
 /** Calls the backend. Throws an Error with a message that can be shown to the visitor. */
 export async function api(path, body) {
-  const response = await fetch(`/api${path}`, body === undefined ? undefined : {
+  const area = inBackOffice() ? { 'X-Area': 'staff' } : {};
+  const response = await fetch(`/api${path}`, body === undefined ? { headers: area } : {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...area },
     body: JSON.stringify(body),
   });
 

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using OrderApi.Accounts;
@@ -7,6 +8,8 @@ using OrderApi.Admin;
 using OrderApi.Data;
 using OrderApi.Orders;
 using Shared;
+using Shared.Messaging;
+using Shared.Contracts;
 
 namespace OrderProcessing.Tests;
 
@@ -54,12 +57,61 @@ public class AccountAndAdminTests(PostgresFixture postgres) : IClassFixture<Post
 
         // The demo admin sees the order, but not who bought it.
         var seen = Assert.Single((await viewer.GetFromJsonAsync<OrderPage>("/api/admin/orders?status=Paid"))!.Orders);
-        Assert.Equal("Hidden in the demo", seen.CustomerName);
+        Assert.Equal("Name hidden", seen.CustomerName);
         Assert.Equal(("", "", ""), (seen.Address, seen.City, seen.PinCode));
 
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync(ship, null)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict,
             (await customer.PostAsync($"/api/orders/{order.Id}/cancel", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_shop_and_the_back_office_have_separate_sign_ins()
+    {
+        await using var app = new OrderApiFactory(postgres);
+        await SignInAsAdminAsync(app);
+        var browser = await app.SignInAsync();
+        await SendAsStaffAsync(browser, HttpMethod.Post, "/api/auth/demo-admin");
+
+        var inShop = (await browser.GetFromJsonAsync<AccountResponse>("/api/auth/me"))!;
+        var inOffice = (await (await SendAsStaffAsync(browser, HttpMethod.Get, "/api/auth/me"))
+            .Content.ReadFromJsonAsync<AccountResponse>())!;
+        Assert.Equal((Roles.Customer, Roles.Viewer), (inShop.Role, inOffice.Role));
+
+        await SendAsStaffAsync(browser, HttpMethod.Post, "/api/auth/logout");
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/api/orders")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await SendAsStaffAsync(browser, HttpMethod.Get, "/api/admin/orders")).StatusCode);
+
+        // A shop account cannot be used to get into the back office.
+        await app.CreateBrowser().PostAsJsonAsync("/api/auth/register",
+            new RegisterRequest("Asha", "asha@example.com", "correct horse"));
+        var login = await app.CreateStaffBrowser().PostAsJsonAsync("/api/auth/login",
+            new LoginRequest("asha@example.com", "correct horse"));
+        Assert.Equal(HttpStatusCode.Forbidden, login.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(Scenario.CrashTwice, 2, 1)]
+    [InlineData(Scenario.DuplicateMessage, 0, 2)]
+    public async Task Visitors_can_send_a_test_order_that_fails_on_purpose(Scenario scenario, int crashes, int copies)
+    {
+        await using var app = new OrderApiFactory(postgres);
+        var viewer = await app.SignInAsync("demo-admin");
+
+        var response = await viewer.PostAsJsonAsync("/api/admin/test-orders", new TestOrderRequest(scenario));
+        var order = (await response.Content.ReadFromJsonAsync<OrderResponse>())!;
+
+        var message = await app.UseDatabaseAsync(db => db.Set<OutboxMessage>().SingleAsync());
+        Assert.Equal((crashes, copies), (JsonSerializer.Deserialize<OrderPlaced>(message.Body)!.FailAttempts, message.Copies));
+        Assert.Equal("Message test", (await viewer.GetFromJsonAsync<OrderResponse>($"/api/admin/orders/{order.Id}"))!.CustomerName);
+        var trace = (await viewer.GetFromJsonAsync<MessageTrace>($"/api/admin/orders/{order.Id}/trace"))!;
+        Assert.Equal(message.Id.ToString(), Assert.Single(trace.Sent).MessageId);
+
+        // Customers cannot make the shop fail.
+        var customer = await app.SignInAsync();
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await customer.PostAsJsonAsync("/api/admin/test-orders", new TestOrderRequest(scenario))).StatusCode);
     }
 
     [Fact]
@@ -109,9 +161,12 @@ public class AccountAndAdminTests(PostgresFixture postgres) : IClassFixture<Post
         Assert.Equal(counts[0], counts[1]);
     }
 
+    private static Task<HttpResponseMessage> SendAsStaffAsync(HttpClient browser, HttpMethod method, string path) =>
+        browser.SendAsync(new HttpRequestMessage(method, path) { Headers = { { "X-Area", "staff" } } });
+
     private static async Task<HttpClient> SignInAsAdminAsync(OrderApiFactory app)
     {
-        var browser = app.CreateBrowser();
+        var browser = app.CreateStaffBrowser();
         await app.UseDatabaseAsync(async db =>
         {
             var admin = new User { Name = "Admin", Email = "admin@example.com", Role = Roles.Admin };

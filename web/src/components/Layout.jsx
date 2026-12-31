@@ -14,7 +14,7 @@ export default function Layout() {
   const { data: account } = useAccount();
   const { count, savedIds, dark, toggleTheme, toast } = useShop();
   const cart = useCartDrawer();
-  const { search } = useLocation();
+  const { pathname, search } = useLocation();
   const searchDialog = useRef(null);
   useLiveUpdates(account?.role);
 
@@ -36,18 +36,10 @@ export default function Layout() {
         document.getElementById('main').focus();
       }}>Skip to content</a>
 
-      <div className="demo-bar">
-        <span>Demo store<span className="wide-only">: nothing is sold or charged</span></span>
-        <nav aria-label="Behind the store">
-          <NavLink to="/system" viewTransition>Live system</NavLink>
-          <NavLink to="/admin" viewTransition>Dashboard</NavLink>
-          <a href="https://github.com/vs476073/order-processing-system" className="wide-only">Source code</a>
-        </nav>
-      </div>
-
       <header className="top">
         <Link to="/" className="logo" viewTransition>Deskmate</Link>
         <nav aria-label="Categories">
+          <Link to="/shop" viewTransition aria-current={pathname === '/shop' && !search ? 'page' : undefined}>All products</Link>
           {CATEGORIES.map(({ name }) => (
             <Link key={name} to={categoryPath(name)} viewTransition
               aria-current={new URLSearchParams(search).get('category') === name ? 'page' : undefined}>{name}</Link>
@@ -84,9 +76,9 @@ export default function Layout() {
         <div className="bottom-columns">
           <div>
             <Link to="/" className="logo" viewTransition>Deskmate</Link>
-            <p>Good things for the place where you work. A demo store: nothing is sold, charged or delivered.</p>
+            <p>Good things for the place where you work.</p>
           </div>
-          <nav aria-label="Shop">
+          <nav aria-label="Shop" className="top-only">
             <h2>Shop</h2>
             <Link to="/shop" viewTransition>All products</Link>
             {CATEGORIES.map(({ name }) => <Link key={name} to={categoryPath(name)} viewTransition>{name}</Link>)}
@@ -97,13 +89,11 @@ export default function Layout() {
             <Link to="/help" viewTransition>Delivery and cancelling</Link>
             <Link to="/account" viewTransition>Account</Link>
           </nav>
-          <nav aria-label="Behind the store">
-            <h2>Behind the store</h2>
-            <Link to="/system" viewTransition>Live system</Link>
-            <Link to="/admin" viewTransition>Dashboard</Link>
-            <a href="https://github.com/vs476073/order-processing-system">Source code on GitHub</a>
-          </nav>
         </div>
+        <p className="small-print">
+          <span>A test shop: nothing is sold, charged or delivered.</span>
+          <Link to="/admin">Back office</Link>
+        </p>
       </footer>
 
       <nav className="tabs" aria-label="Main">

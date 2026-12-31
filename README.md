@@ -1,21 +1,21 @@
 # Deskmate: an online store built on messages
 
-A demo store for desk products. You fill a cart, order, pay with demo money and watch the order move. Behind it, two .NET services work together only through RabbitMQ.
+A store for desk products. You fill a cart, order, pay with a test card and follow the order to your door. Behind it, two .NET services work together only through RabbitMQ.
 
-It is built to show what happens when things go wrong between services: crashes, duplicate messages, a message broker that is down, and two people who want the last item. The **Live system** page lets you cause these problems with real orders and see each step.
+It is built to show what happens when things go wrong between services: crashes, duplicate messages, a message broker that is down, and two people who want the last item. The **Messages** page of the back office lets you cause these problems with test orders and see each step.
 
-**[Open the live demo](https://order-processing-system-gilt.vercel.app)**. The first visit can take up to a minute while the free servers wake up. Nothing is sold, charged or delivered, so do not enter real details.
+**[Open the shop](https://order-processing-system-gilt.vercel.app)** or **[look around in the back office](https://order-processing-system-gilt.vercel.app/#/admin)**. The first visit can take up to a minute while the free servers wake up. Nothing is sold, charged or delivered, so do not enter real details.
 
 ![The front page: a desk where every item can be bought](docs/screenshot.png)
 
 ## What it can do
 
-- **Shop:** a desk where every item can be bought, by day and at night, search that forgives typing mistakes, filters, live stock, saved products and a phone layout
+- **Shop:** a desk where every item can be bought, by day and at night, search that forgives typing mistakes, filters that show how many products are behind each choice, live stock, saved products and a phone layout
 - **Products:** a picture gallery, specifications, and reviews that only people who received the product can write
-- **Orders:** two delivery options, a demo payment that can succeed or be declined, a status timeline, cancelling with the stock given back, and an invoice to print
+- **Orders:** two delivery options, a test payment that can succeed or be declined, a status timeline, cancelling with the stock given back, and an invoice to print
 - **Courier:** paid orders ship and arrive by themselves within minutes, so every step can be watched
-- **Live system:** follow one message through the services, queues, retries and the dead-letter queue
-- **Dashboard:** sales charts, orders to ship, prices and stock. Anyone can open it as a read-only demo admin
+- **Messages:** in the back office, follow one message through the services, queues, retries and the dead-letter queue
+- **Back office:** sales charts, orders to ship, prices and stock, separate from the shop and with its own sign-in. Anyone can look around, but only an admin can change things
 
 ![A message that crashed and goes to the retry queue](docs/live-system.png)
 
@@ -37,7 +37,7 @@ flowchart LR
 1. The Order API saves the order as **Pending** and answers straight away.
 2. The Stock service reserves every item, or none, and answers with the prices.
 3. The order becomes **AwaitingPayment**, or **Rejected** when something is sold out.
-4. After the demo payment it is **Paid**. A demo courier, or an admin who is faster, moves it to **Shipped** and **Delivered**.
+4. After the test payment it is **Paid**. A courier job, or an admin who is faster, moves it to **Shipped** and **Delivered**.
 5. A cancelled order, or one that is not paid within 15 minutes, gives its stock back.
 
 | Problem | How it is handled | Code |
@@ -107,13 +107,14 @@ The tests run against a real PostgreSQL and RabbitMQ containers, so Docker must 
 
 | Request | What it does |
 | --- | --- |
-| `POST /api/auth/guest`, `/register`, `/login`, `/demo-admin`, `/logout` | Sets or clears the sign-in cookie |
+| `POST /api/auth/guest`, `/register`, `/login`, `/demo-admin`, `/logout` | Sets or clears the sign-in cookie. Requests with the header `X-Area: staff` use the separate cookie of the back office |
 | `GET /api/products` | Lists products with price and stock |
 | `POST /api/orders` | Places an order: `{"customerName": "Asha", "address": "1 Lake Road", "city": "Jaipur", "pinCode": "302001", "delivery": "Express", "items": [{"productId": "mouse", "quantity": 1}]}` |
 | `GET /api/orders`, `GET /api/orders/{id}` | Your own orders |
-| `POST /api/orders/{id}/pay` | Demo payment: `{"approve": true}` or `false` |
+| `POST /api/orders/{id}/pay` | Test payment: `{"approve": true}` or `false` |
 | `POST /api/orders/{id}/cancel` | Cancels before shipping |
-| `GET /api/orders/{id}/trace`, `GET /api/stock/trace/{id}` | The messages of one order, seen from each service |
+| `POST /api/admin/test-orders` | Sends a test order that fails on purpose: `{"scenario": "CrashTwice"}` |
+| `GET /api/admin/orders/{id}/trace`, `GET /api/stock/trace/{id}` | The messages of one order, seen from each service |
 | `GET /api/reviews`, `GET /api/reviews/{productId}` | Average stars, and the reviews of one product |
 | `POST /api/reviews/{productId}` | Writes a review after delivery: `{"rating": 5, "text": "..."}` |
 | `/api/admin/...`, `POST /api/products/...` | Sales, orders, prices and stock, for admins |
@@ -121,7 +122,7 @@ The tests run against a real PostgreSQL and RabbitMQ containers, so Docker must 
 ## Folders
 
 ```
-src/OrderApi       Orders, accounts, payments, dashboard numbers
+src/OrderApi       Orders, accounts, payments, sales numbers
 src/StockService   Products, prices, stock reservation
 src/Shared         Message types, outbox, queue reader, sign-in
 web                React page

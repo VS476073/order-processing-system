@@ -43,7 +43,7 @@ export function ShopProvider({ children }) {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     // Colours the browser's own bar on phones like the top of the page.
-    document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#0a1322' : '#0e1a2b';
+    document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#0e1a2b' : '#ffffff';
   }, [theme]);
 
   useEffect(() => {

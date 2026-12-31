@@ -1,6 +1,5 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
-using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using OrderApi.Data;
 using Shared;
@@ -13,16 +12,6 @@ public record CreateOrderItem(
     [Required, StringLength(50)] string ProductId,
     [Range(1, 20, ErrorMessage = "You can order 1 to 20 of each product.")] int Quantity);
 
-/// <summary>Failures that a visitor can cause on purpose from the live system page.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter<Scenario>))]
-public enum Scenario
-{
-    Normal,
-    CrashTwice,
-    CrashAlways,
-    DuplicateMessage
-}
-
 public record CreateOrderRequest(
     [Required(ErrorMessage = "Enter your name."), StringLength(100)] string CustomerName,
     [Required(ErrorMessage = "Enter your address."), StringLength(200)] string Address,
@@ -31,8 +20,7 @@ public record CreateOrderRequest(
      RegularExpression("[1-9][0-9]{5}", ErrorMessage = "A PIN code has 6 digits and does not start with 0.")] string PinCode,
     [Required, Length(1, 20, ErrorMessage = "Your cart is empty or has more than 20 different products.")]
     List<CreateOrderItem> Items,
-    DeliveryMethod Delivery = DeliveryMethod.Standard,
-    Scenario Scenario = Scenario.Normal);
+    DeliveryMethod Delivery = DeliveryMethod.Standard);
 
 /// <summary>There is no real payment. The buyer picks which answer the "bank" should give.</summary>
 public record PayRequest(bool Approve);
@@ -45,7 +33,6 @@ public static class OrderEndpoints
         orders.MapPost("/", CreateAsync).RequireAuthorization(Policies.CanShop);
         orders.MapGet("/", ListMineAsync);
         orders.MapGet("/{id:guid}", GetAsync);
-        orders.MapGet("/{id:guid}/trace", TraceAsync);
         orders.MapPost("/{id:guid}/pay", PayAsync);
         orders.MapPost("/{id:guid}/cancel", CancelAsync);
     }
@@ -74,16 +61,7 @@ public static class OrderEndpoints
         // One SaveChanges is one transaction: the order and its message are saved together
         // or not at all. OutboxPublisher sends the message afterwards.
         db.Orders.Add(order);
-        var failAttempts = request.Scenario switch
-        {
-            Scenario.CrashTwice => 2,
-            Scenario.CrashAlways => int.MaxValue,
-            _ => 0
-        };
-        db.Add(OutboxMessage.Create(
-            QueueNames.OrderPlaced,
-            new OrderPlaced(order.Id, items, failAttempts),
-            copies: request.Scenario == Scenario.DuplicateMessage ? 2 : 1));
+        db.Add(OutboxMessage.Create(QueueNames.OrderPlaced, new OrderPlaced(order.Id, items)));
         await db.SaveChangesAsync(cancellationToken);
 
         // 202 Accepted: the order is saved, but stock has not been checked yet.
@@ -109,12 +87,6 @@ public static class OrderEndpoints
         var order = await FindMineAsync(id, user, db, cancellationToken);
         return order is null ? Results.NotFound() : Results.Ok(OrderResponse.From(order, user));
     }
-
-    private static async Task<IResult> TraceAsync(
-        Guid id, ClaimsPrincipal user, OrdersDbContext db, CancellationToken cancellationToken) =>
-        await FindMineAsync(id, user, db, cancellationToken) is null
-            ? Results.NotFound()
-            : Results.Ok(await MessageTrace.LoadAsync(db, id, cancellationToken));
 
     private static async Task<IResult> PayAsync(
         Guid id, PayRequest request, ClaimsPrincipal user, OrdersDbContext db,

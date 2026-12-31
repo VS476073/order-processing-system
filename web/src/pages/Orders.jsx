@@ -14,9 +14,6 @@ export default function Orders() {
   const { data: orders, error, refetch } = useOrders(canShop(account));
 
   if (checkingAccount) return <Loading what="your orders" />;
-  if (account?.role === 'Viewer') {
-    return <Empty icon="box" title="You are the demo admin" to="/admin/orders" action="See all orders">The demo admin has no orders of their own. The dashboard shows the orders of everyone.</Empty>;
-  }
   if (!account) return <div className="page narrow"><SignInBox title="Sign in to see your orders" /></div>;
   if (error && !orders) return <ErrorNote error={error} onRetry={refetch} />;
   if (!orders) return <Loading what="your orders" />;

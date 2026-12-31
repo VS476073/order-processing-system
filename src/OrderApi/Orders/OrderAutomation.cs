@@ -54,10 +54,10 @@ public class OrderAutomation(
             await MoveAsync(
                 o => o.Status == OrderStatus.Shipped && o.Delivery == method &&
                      o.Events.Any(e => e.Status == OrderStatus.Shipped && e.At < shippedBefore),
-                order => order.TryMoveTo(OrderStatus.Delivered, "Handed over by the demo courier", now));
+                order => order.TryMoveTo(OrderStatus.Delivered, "Handed over by the courier", now));
             await MoveAsync(
                 o => o.Status == OrderStatus.Paid && o.Delivery == method && o.PaidAt < paidBefore,
-                order => order.TryMoveTo(OrderStatus.Shipped, "Picked up by the demo courier", now));
+                order => order.TryMoveTo(OrderStatus.Shipped, "Picked up by the courier", now));
         }
 
         async Task MoveAsync(Expression<Func<Order, bool>> isDue, Action<Order> move)

@@ -15,6 +15,8 @@ const PATHS = {
   file: 'M6 3h8l4 4v14H6V3ZM14 3v4h4M9 12h6M9 16h6',
   filter: 'M4 7h16M7 12h10M10 17h4',
   flow: 'M5 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6M8 6h6a3 3 0 0 1 3 3v6',
+  chart: 'M5 20v-8M12 20V4M19 20v-5',
+  out: 'M14 5h5v5M19 5l-8 8M10 6H5v13h13v-5',
   close: 'M6 6l12 12M18 6 6 18',
   plus: 'M12 5v14M5 12h14',
   minus: 'M5 12h14',

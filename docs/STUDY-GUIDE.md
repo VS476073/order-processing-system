@@ -4,7 +4,7 @@ Read the code in this order, break it on purpose, then change it. You know the p
 
 ## 1. Follow one order through the code
 
-Open the **Live system** page, choose "Everything works", and keep it next to the code.
+Open the back office (the link is at the bottom of the shop), choose **Messages** and then "Everything works", and keep it next to the code.
 
 | Step | File | What to notice |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ Open the **Live system** page, choose "Everything works", and keep it next to th
 | 7 | `src/OrderApi/Orders/StockResultHandler.cs` | The status is saved first, then sent to the browser |
 | 8 | `web/src/lib/live.js` | An event only says "something changed", and the page loads the new data |
 
-Then read the parts around it: `Data/Order.cs` (which status may follow which), `Orders/OrderAutomation.cs` (unpaid orders and the demo courier), `Reviews/ReviewEndpoints.cs` (who may write a review), `Shared/Messaging/LiveUpdates.cs` (telling every copy), `Orders/OrderSteps.cs` (pay and cancel), `Shared/ShopAuth.cs` (sign-in and roles) and `Admin/AdminEndpoints.cs` (sales numbers).
+Then read the parts around it: `Data/Order.cs` (which status may follow which), `Orders/OrderAutomation.cs` (unpaid orders and the courier), `Reviews/ReviewEndpoints.cs` (who may write a review), `Shared/Messaging/LiveUpdates.cs` (telling every copy), `Orders/OrderSteps.cs` (pay and cancel), `Shared/ShopAuth.cs` (sign-in, roles, and one cookie each for the shop and the back office), `Admin/TestOrders.cs` (orders that fail on purpose) and `Admin/AdminEndpoints.cs` (sales numbers).
 
 ## 2. The ideas behind it
 
@@ -56,7 +56,7 @@ docker compose stop rabbitmq
 docker compose start rabbitmq
 ```
 
-**Use the Live system page.** Try all four tests and explain each step in your own words before you read the text under it.
+**Use the Messages page.** Try all four tests and explain each step in your own words before you read the text under it.
 
 **Send the same message three times.** Keyboard stock goes down by 2, not 6. The page shows it live.
 
@@ -84,7 +84,7 @@ dotnet run scripts/queue-tool.cs dead-letters order-placed
 Write these without help first. They go from easy to hard.
 
 1. Add a category called "Lighting" and move the lamp into it. The product data needs a migration: `dotnet tool restore`, then `dotnet ef migrations add Lighting --project src/StockService`.
-2. Show the number of orders for each status in the dashboard.
+2. Show the number of orders for each status in the back office.
 3. Let a buyer add a short note to an order, and show it to the admin. Add a test.
 4. Delete outbox rows that were sent more than 7 days ago.
 5. Make the wait between retries longer each time: 2, 4, 8, then 16 seconds.

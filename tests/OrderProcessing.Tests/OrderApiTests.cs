@@ -65,7 +65,6 @@ public class OrderApiTests(PostgresFixture postgres) : IClassFixture<PostgresFix
 
         Assert.Empty((await other.GetFromJsonAsync<List<OrderResponse>>("/api/orders"))!);
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/orders/{order.Id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/orders/{order.Id}/trace")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await PayAsync(other, order, approve: true)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await CancelAsync(other, order)).StatusCode);
     }
@@ -171,7 +170,7 @@ public class OrderApiTests(PostgresFixture postgres) : IClassFixture<PostgresFix
     }
 
     [Fact]
-    public async Task The_demo_courier_ships_and_then_delivers_paid_orders()
+    public async Task The_courier_ships_and_then_delivers_paid_orders()
     {
         await using var app = new OrderApiFactory(postgres);
         var browser = await app.SignInAsync();

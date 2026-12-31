@@ -123,7 +123,7 @@ function Buy({ product, live }) {
       </div>
 
       <ul className="buy-notes">
-        <li><Icon name="truck" /><span><b>{DELIVERY.Standard.label}: {DELIVERY.Standard.fee(product.price) ? money(79) : 'free'}</b>Arrives about {DELIVERY.Standard.minutes} minutes after payment in this demo</span></li>
+        <li><Icon name="truck" /><span><b>{DELIVERY.Standard.label}: {DELIVERY.Standard.fee(product.price) ? money(79) : 'free'}</b>Arrives about {DELIVERY.Standard.minutes} minutes after payment</span></li>
         <li><Icon name="bolt" /><span><b>{DELIVERY.Express.label}: {money(DELIVERY.Express.fee())}</b>About {DELIVERY.Express.minutes} minutes</span></li>
         <li><Icon name="undo" /><span><b>Change your mind</b>Cancel for a full refund until the order ships</span></li>
       </ul>

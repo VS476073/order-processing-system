@@ -29,10 +29,12 @@ public static class Policies
 /// <summary>
 /// Login shared by both services. The Order API signs a token (JWT) and stores it in a cookie.
 /// Each service checks the signature by itself, so the Stock service never has to call the Order API.
+/// The shop and the back office have their own cookie, so opening one never signs you out of the other.
 /// </summary>
 public static class ShopAuth
 {
-    private const string CookieName = "shop_session";
+    private const string ShopCookie = "shop_session";
+    private const string StaffCookie = "staff_session";
     private const string Issuer = "order-processing-system";
     private static readonly TimeSpan SessionLength = TimeSpan.FromDays(7);
 
@@ -57,7 +59,7 @@ public static class ShopAuth
                 {
                     OnMessageReceived = context =>
                     {
-                        context.Token = context.Request.Cookies[CookieName];
+                        context.Token = context.Request.Cookies[CookieName(context.HttpContext)];
                         return Task.CompletedTask;
                     }
                 };
@@ -86,11 +88,20 @@ public static class ShopAuth
             SigningCredentials = new SigningCredentials(SigningKey(configuration), SecurityAlgorithms.HmacSha256)
         });
 
-        context.Response.Cookies.Append(CookieName, token, CookieSettings(SessionLength));
+        context.Response.Cookies.Append(CookieName(context), token, CookieSettings(SessionLength));
     }
 
     public static void SignOut(this HttpContext context) =>
-        context.Response.Cookies.Delete(CookieName, CookieSettings(null));
+        context.Response.Cookies.Delete(CookieName(context), CookieSettings(null));
+
+    /// <summary>
+    /// True for requests from the back office. It sends a header, or a query value for live updates,
+    /// because browsers cannot add headers to a WebSocket. This only chooses the cookie and gives no rights.
+    /// </summary>
+    public static bool IsFromBackOffice(this HttpContext context) =>
+        context.Request.Headers["X-Area"] == "staff" || context.Request.Query["area"] == "staff";
+
+    private static string CookieName(HttpContext context) => context.IsFromBackOffice() ? StaffCookie : ShopCookie;
 
     public static Guid GetUserId(this ClaimsPrincipal user) =>
         Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);

@@ -35,9 +35,17 @@ public class OrderApiFactory(PostgresFixture postgres) : WebApplicationFactory<O
     public HttpClient CreateBrowser() =>
         CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
 
-    public async Task<HttpClient> SignInAsync(string endpoint = "guest")
+    /// <summary>A browser that is in the back office, which has its own sign-in cookie.</summary>
+    public HttpClient CreateStaffBrowser()
     {
         var browser = CreateBrowser();
+        browser.DefaultRequestHeaders.Add("X-Area", "staff");
+        return browser;
+    }
+
+    public async Task<HttpClient> SignInAsync(string endpoint = "guest")
+    {
+        var browser = endpoint == "demo-admin" ? CreateStaffBrowser() : CreateBrowser();
         (await browser.PostAsync($"/api/auth/{endpoint}", null)).EnsureSuccessStatusCode();
         return browser;
     }

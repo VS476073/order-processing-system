@@ -4,10 +4,12 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api.js';
 import { money } from '../lib/format.js';
 import { useProducts } from '../lib/queries.js';
+import { useTitle } from '../lib/title.js';
 import { ProductBars, SalesChart } from './Charts.jsx';
 import { ErrorNote, Loading } from './Notices.jsx';
 
 export default function AdminSales() {
+  useTitle('Sales');
   const [days, setDays] = useState(30);
   const [asTable, setAsTable] = useState(false);
   const { products } = useProducts();
@@ -26,6 +28,7 @@ export default function AdminSales() {
 
   return (
     <>
+      <h1>Sales</h1>
       <div className="segments period" role="group" aria-label="Period">
         {[7, 30, 60].map((option) => (
           <button key={option} type="button" aria-pressed={days === option} onClick={() => setDays(option)}>{option} days</button>
@@ -61,7 +64,7 @@ export default function AdminSales() {
           <div><dt><Link to="/admin/stock">Low stock</Link></dt><dd>{low}</dd></div>
         </dl>
       </div>
-      <p className="hint">Includes sample orders, so the charts have data. New demo payments appear here at once.</p>
+      <p className="hint">Includes sample orders, so the charts have data. New payments appear here at once.</p>
     </>
   );
 }

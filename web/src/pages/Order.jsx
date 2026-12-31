@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import Icon from '../components/Icons.jsx';
 import { Empty, ErrorNote, Loading } from '../components/Notices.jsx';
@@ -52,9 +53,6 @@ export default function Order() {
           <section className="panel">
             <h2>Progress</h2>
             <Timeline order={order} />
-            <Link to={`/system/${order.id}`} className="system-link" viewTransition>
-              <Icon name="flow" />See how this order moved between the services<Icon name="arrow" size={18} />
-            </Link>
           </section>
         </div>
         <Summary order={order} />
@@ -63,7 +61,14 @@ export default function Order() {
   );
 }
 
+// There is no payment provider. The card decides what the "bank" answers.
+const CARDS = [
+  { name: 'Test card', text: 'No real money is used', works: true },
+  { name: 'Test card without money', text: 'The payment is declined, and you can try again', works: false },
+];
+
 function NextStep({ order }) {
+  const [goodCard, setGoodCard] = useState(true);
   const pay = useAction((approve) => api(`/orders/${order.id}/pay`, { approve }), ['orders']);
   const cancel = useAction(() => api(`/orders/${order.id}/cancel`, {}), ['orders']);
   const busy = pay.isPending || cancel.isPending;
@@ -74,7 +79,7 @@ function NextStep({ order }) {
       <section className="panel next">
         <h2>Checking the stock</h2>
         <div className="progress-line" />
-        <p>The Stock service is reserving your items. This usually takes a second or two.</p>
+        <p>We are putting your items aside. This usually takes a second or two.</p>
       </section>
     );
   }
@@ -83,12 +88,19 @@ function NextStep({ order }) {
     const deadline = new Date(new Date(order.createdAt).getTime() + 15 * 60_000);
     return (
       <section className="panel next">
-        <h2>Your items are reserved. Pay {money(order.total)}</h2>
-        <p>This is a demo, so there is no card and no real money. Choose what the bank answers.</p>
-        <div className="buy-row">
-          <button type="button" className="button large" disabled={busy} onClick={() => pay.mutate(true)}>Pay with demo money</button>
-          <button type="button" className="button large outline" disabled={busy} onClick={() => pay.mutate(false)}>Try a declined payment</button>
-        </div>
+        <h2>Your items are reserved</h2>
+        <fieldset className="options cards">
+          <legend className="sr-only">Pay with</legend>
+          {CARDS.map(({ name, text, works }) => (
+            <label key={name}>
+              <input type="radio" name="card" checked={goodCard === works} onChange={() => setGoodCard(works)} />
+              <span>{name}<small>{text}</small></span>
+            </label>
+          ))}
+        </fieldset>
+        <button type="button" className="button accent large" disabled={busy} onClick={() => pay.mutate(goodCard)}>
+          {pay.isPending ? 'Paying…' : `Pay ${money(order.total)}`}
+        </button>
         {error && <p className="form-error" role="alert">{error.message}</p>}
         <p className="hint">
           Unpaid orders are cancelled at {deadline.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}.{' '}
@@ -101,8 +113,8 @@ function NextStep({ order }) {
   if (order.status === 'Paid') {
     return (
       <section className="panel next">
-        <h2>Thank you. The courier comes next</h2>
-        <p>This demo runs in fast motion: your order arrives about {DELIVERY[order.delivery].minutes} minutes after payment. Until it ships, you can cancel it for a full refund.</p>
+        <h2>Thank you, we are packing your order</h2>
+        <p>It arrives about {DELIVERY[order.delivery].minutes} minutes after payment. Until it ships, you can cancel it for a full refund.</p>
         {cancel.error && <p className="form-error" role="alert">{cancel.error.message}</p>}
         <button type="button" className="button outline" disabled={busy} onClick={() => cancel.mutate()}>Cancel order</button>
       </section>
@@ -114,7 +126,7 @@ function NextStep({ order }) {
       <section className="panel next">
         <h2>Your order is on its way</h2>
         <div className="progress-line" />
-        <p>The demo courier needs a few minutes. This page updates by itself.</p>
+        <p>The courier needs a few minutes. This page updates by itself.</p>
       </section>
     );
   }
