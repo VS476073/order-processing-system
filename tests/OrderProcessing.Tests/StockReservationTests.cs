@@ -1,7 +1,5 @@
 using System.Text.Json;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Shared.Contracts;
 using Shared.Messaging;
 using StockService.Data;
@@ -14,9 +12,7 @@ public class StockReservationTests(PostgresFixture postgres) : IClassFixture<Pos
     // Seeded in StockDbContext: 5 monitors.
     private const string Monitor = "monitor";
 
-    // A real hub with no browsers connected.
-    private static readonly IHubContext<StockHub> Hub = new ServiceCollection()
-        .AddLogging().AddSignalR().Services.BuildServiceProvider().GetRequiredService<IHubContext<StockHub>>();
+    private static readonly StockNotifier Notifier = new(new NoLiveUpdates<StockChanged>());
 
     [Fact]
     public async Task Reserves_stock_when_there_is_enough()
@@ -68,7 +64,7 @@ public class StockReservationTests(PostgresFixture postgres) : IClassFixture<Pos
         for (var i = 0; i < 2; i++)
         {
             await using var db = new StockDbContext(options);
-            await new MessageProcessor<OrderCancelled>(db, new OrderCancelledHandler(db, Hub))
+            await new MessageProcessor<OrderCancelled>(db, new OrderCancelledHandler(db, Notifier))
                 .ProcessAsync("m2", new OrderCancelled(order.OrderId, order.Items), attempt: 1, CancellationToken.None);
         }
 
@@ -86,7 +82,7 @@ public class StockReservationTests(PostgresFixture postgres) : IClassFixture<Pos
 
         await using (var db = new StockDbContext(options))
         {
-            await new MessageProcessor<OrderPlaced>(db, new OrderPlacedHandler(db, Hub))
+            await new MessageProcessor<OrderPlaced>(db, new OrderPlacedHandler(db, Notifier))
                 .GiveUpAsync(order, CancellationToken.None);
         }
 
@@ -122,6 +118,19 @@ public class StockReservationTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal(5, results.Count(r => !r.Reserved));
     }
 
+    [Theory]
+    [InlineData(5, 4, 1)] // 1 of 5 left: filled up
+    [InlineData(5, 3, 0)] // 2 of 5 left: still enough
+    public async Task Products_that_run_low_are_filled_up_again(int fullStock, int ordered, int refilled)
+    {
+        var options = await CreateDatabaseAsync();
+        await HandleAsync(options, "m1", Order((Monitor, ordered)));
+
+        await using var db = new StockDbContext(options);
+        Assert.Equal(refilled, await StockRefill.RefillAsync(db, CancellationToken.None));
+        Assert.Equal(refilled == 1 ? fullStock : fullStock - ordered, await AvailableAsync(options));
+    }
+
     private static OrderPlaced Order(params (string ProductId, int Quantity)[] items) =>
         new(Guid.NewGuid(), items.Select(i => new OrderedItem(i.ProductId, i.Quantity)).ToList());
 
@@ -137,7 +146,7 @@ public class StockReservationTests(PostgresFixture postgres) : IClassFixture<Pos
         DbContextOptions<StockDbContext> options, string messageId, OrderPlaced message)
     {
         await using var db = new StockDbContext(options);
-        await new MessageProcessor<OrderPlaced>(db, new OrderPlacedHandler(db, Hub))
+        await new MessageProcessor<OrderPlaced>(db, new OrderPlacedHandler(db, Notifier))
             .ProcessAsync(messageId, message, attempt: 1, CancellationToken.None);
     }
 

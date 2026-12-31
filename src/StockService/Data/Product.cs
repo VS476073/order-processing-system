@@ -8,4 +8,6 @@ public class Product
     public required string Description { get; init; }
     public required decimal Price { get; set; }
     public required int Available { get; set; }
+    /// <summary>How many the shop likes to have. StockRefill orders back up to this number.</summary>
+    public required int FullStock { get; set; }
 }

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OrderApi.Data;
 using OrderApi.Orders;
+using OrderApi.Reviews;
 using Shared.Contracts;
 using Shared.Messaging;
 
@@ -19,8 +20,8 @@ public class OrderApiTests(PostgresFixture postgres) : IClassFixture<PostgresFix
         var browser = await app.SignInAsync();
 
         // The same product twice becomes one line.
-        var response = await browser.PostAsJsonAsync("/api/orders", new CreateOrderRequest(
-            "Asha", "Jaipur", [new("mouse", 1), new("mug", 2), new("mouse", 2)]));
+        var response = await browser.PostAsJsonAsync("/api/orders", OrderApiFactory.Request(
+            new("mouse", 1), new("mug", 2), new("mouse", 2)));
 
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         var order = (await response.Content.ReadFromJsonAsync<OrderResponse>())!;
@@ -35,21 +36,22 @@ public class OrderApiTests(PostgresFixture postgres) : IClassFixture<PostgresFix
     }
 
     [Theory]
-    [InlineData("", "Jaipur", "mug", 1)]
-    [InlineData("Asha", "", "mug", 1)]
-    [InlineData("Asha", "Jaipur", "", 1)]
-    [InlineData("Asha", "Jaipur", "mug", 0)]
-    [InlineData("Asha", "Jaipur", "mug", 21)]
-    public async Task Invalid_orders_are_refused(string name, string city, string productId, int quantity)
+    [InlineData("", "302001", 1, "Enter your name.")]
+    [InlineData("Asha", "", 1, "Enter your PIN code.")]
+    [InlineData("Asha", "30200", 1, "A PIN code has 6 digits and does not start with 0.")]
+    [InlineData("Asha", "302001", 0, "You can order 1 to 20 of each product.")]
+    [InlineData("Asha", "302001", 21, "You can order 1 to 20 of each product.")]
+    public async Task Invalid_orders_are_refused_in_plain_words(string name, string pinCode, int quantity, string message)
     {
         await using var app = new OrderApiFactory(postgres);
         var browser = await app.SignInAsync();
 
         var response = await browser.PostAsJsonAsync("/api/orders",
-            new CreateOrderRequest(name, city, [new CreateOrderItem(productId, quantity)]));
-        var emptyCart = await browser.PostAsJsonAsync("/api/orders", new CreateOrderRequest("Asha", "Jaipur", []));
+            OrderApiFactory.Request(new CreateOrderItem("mug", quantity)) with { CustomerName = name, PinCode = pinCode });
+        var emptyCart = await browser.PostAsJsonAsync("/api/orders", OrderApiFactory.Request());
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains(message, await response.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.BadRequest, emptyCart.StatusCode);
         Assert.Empty((await browser.GetFromJsonAsync<List<OrderResponse>>("/api/orders"))!);
     }
@@ -75,7 +77,8 @@ public class OrderApiTests(PostgresFixture postgres) : IClassFixture<PostgresFix
         var order = await app.PlaceReservedOrderAsync(await app.SignInAsync());
 
         Assert.Equal("AwaitingPayment", order.Status);
-        Assert.Equal(998, order.Total);
+        Assert.Equal(79, order.DeliveryFee);
+        Assert.Equal(998 + 79, order.Total);
         Assert.Equal("Ceramic mug", Assert.Single(order.Lines).ProductName);
     }
 
@@ -143,6 +146,13 @@ public class OrderApiTests(PostgresFixture postgres) : IClassFixture<PostgresFix
         Assert.Equal(cancelled, await CountCancelMessagesAsync(app));
     }
 
+    [Theory]
+    [InlineData(DeliveryMethod.Standard, 998, 79)]
+    [InlineData(DeliveryMethod.Standard, 999, 0)]
+    [InlineData(DeliveryMethod.Express, 50_000, 199)]
+    public void Delivery_is_free_for_larger_standard_orders(DeliveryMethod method, decimal items, decimal fee) =>
+        Assert.Equal(fee, Delivery.Fee(method, items));
+
     [Fact]
     public async Task Unpaid_orders_are_cancelled_after_15_minutes()
     {
@@ -153,16 +163,66 @@ public class OrderApiTests(PostgresFixture postgres) : IClassFixture<PostgresFix
         await app.UseDatabaseAsync(db => db.Orders.Where(o => o.Id == late.Id).ExecuteUpdateAsync(
             set => set.SetProperty(o => o.CreatedAt, DateTime.UtcNow.AddMinutes(-16))));
 
-        await app.UseDatabaseAsync(async db =>
-        {
-            await UnpaidOrderCleaner.CancelUnpaidAsync(
-                db, app.Services.GetRequiredService<OrderNotifier>(), CancellationToken.None);
-            return true;
-        });
+        await RunAutomationAsync(app, DateTime.UtcNow);
 
         var orders = (await browser.GetFromJsonAsync<List<OrderResponse>>("/api/orders"))!;
         Assert.Equal("Cancelled", orders.Single(o => o.Id == late.Id).Status);
         Assert.Equal("AwaitingPayment", orders.Single(o => o.Id == recent.Id).Status);
+    }
+
+    [Fact]
+    public async Task The_demo_courier_ships_and_then_delivers_paid_orders()
+    {
+        await using var app = new OrderApiFactory(postgres);
+        var browser = await app.SignInAsync();
+        var standard = await app.PlaceReservedOrderAsync(browser);
+        var express = await app.PlaceReservedOrderAsync(browser, DeliveryMethod.Express);
+        await PayAsync(browser, standard, approve: true);
+        await PayAsync(browser, express, approve: true);
+        var paidAt = DateTime.UtcNow;
+
+        // Minutes after the payment, and the status of the standard and the express order.
+        foreach (var (minutes, expected) in new[]
+        {
+            (0.5, ("Paid", "Paid")),
+            (1.5, ("Paid", "Shipped")),
+            (3.0, ("Shipped", "Delivered")),
+            (7.0, ("Delivered", "Delivered"))
+        })
+        {
+            await RunAutomationAsync(app, paidAt.AddMinutes(minutes));
+            Assert.Equal(expected, (await StatusAsync(browser, standard), await StatusAsync(browser, express)));
+        }
+    }
+
+    [Fact]
+    public async Task Only_buyers_who_received_a_product_can_review_it()
+    {
+        await using var app = new OrderApiFactory(postgres);
+        var buyer = await app.SignInAsync();
+        var order = await app.PlaceReservedOrderAsync(buyer);
+        await PayAsync(buyer, order, approve: true);
+        var review = new WriteReviewRequest(5, "Keeps my tea warm all morning.");
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await buyer.PostAsJsonAsync("/api/reviews/mug", review)).StatusCode);
+
+        await RunAutomationAsync(app, DateTime.UtcNow.AddMinutes(5));
+        await RunAutomationAsync(app, DateTime.UtcNow.AddMinutes(10));
+        var other = await app.SignInAsync();
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.PostAsJsonAsync("/api/reviews/mug", review)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await buyer.PostAsJsonAsync("/api/reviews/desk", review)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await buyer.PostAsJsonAsync("/api/reviews/mug",
+            review with { Text = "Cheap mugs at https://example.com" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await buyer.PostAsJsonAsync("/api/reviews/mug", review)).StatusCode);
+
+        // Writing again changes the first review.
+        await buyer.PostAsJsonAsync("/api/reviews/mug", review with { Rating = 4 });
+
+        var seen = (await app.CreateBrowser().GetFromJsonAsync<ProductReviews>("/api/reviews/mug"))!;
+        Assert.False(seen.CanReview);
+        Assert.Equal(4, Assert.Single(seen.Reviews).Rating);
+        var summary = Assert.Single((await buyer.GetFromJsonAsync<List<RatingSummary>>("/api/reviews"))!);
+        Assert.Equal(new RatingSummary("mug", 4, 1), summary);
     }
 
     [Fact]
@@ -187,6 +247,17 @@ public class OrderApiTests(PostgresFixture postgres) : IClassFixture<PostgresFix
         Assert.Equal("Not enough stock", Assert.Single(orders[1].Events).Note);
         Assert.Equal(orders[0].Id, (await db.Set<OutboxMessage>().SingleAsync()).OrderId);
     }
+
+    private static Task RunAutomationAsync(OrderApiFactory app, DateTime now) =>
+        app.UseDatabaseAsync(async db =>
+        {
+            await OrderAutomation.RunAsync(
+                db, app.Services.GetRequiredService<OrderNotifier>(), now, CancellationToken.None);
+            return true;
+        });
+
+    private static async Task<string> StatusAsync(HttpClient browser, OrderResponse order) =>
+        (await browser.GetFromJsonAsync<OrderResponse>($"/api/orders/{order.Id}"))!.Status;
 
     private static Task<HttpResponseMessage> PayAsync(HttpClient browser, OrderResponse order, bool approve) =>
         browser.PostAsJsonAsync($"/api/orders/{order.Id}/pay", new PayRequest(approve));

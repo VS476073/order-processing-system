@@ -9,13 +9,15 @@ using Shared;
 namespace OrderApi.Accounts;
 
 public record RegisterRequest(
-    [Required, StringLength(60)] string Name,
-    [Required, EmailAddress, StringLength(200)] string Email,
-    [Required, StringLength(100, MinimumLength = 8)] string Password);
+    [Required(ErrorMessage = "Enter your name."), StringLength(60)] string Name,
+    [Required(ErrorMessage = "Enter your email."), EmailAddress(ErrorMessage = "This email address is not complete."),
+     StringLength(200)] string Email,
+    [Required(ErrorMessage = "Choose a password."),
+     StringLength(100, MinimumLength = 8, ErrorMessage = "Use at least 8 characters for the password.")] string Password);
 
 public record LoginRequest(
-    [Required, StringLength(200)] string Email,
-    [Required, StringLength(100)] string Password);
+    [Required(ErrorMessage = "Enter your email."), StringLength(200)] string Email,
+    [Required(ErrorMessage = "Enter your password."), StringLength(100)] string Password);
 
 public record AccountResponse(string Name, string Role);
 

@@ -11,7 +11,11 @@ public record OrderEventResponse(string Status, string? Note, DateTime At);
 public record OrderResponse(
     Guid Id,
     string CustomerName,
+    string Address,
     string City,
+    string PinCode,
+    DeliveryMethod Delivery,
+    decimal DeliveryFee,
     string Status,
     decimal Total,
     DateTime CreatedAt,
@@ -27,7 +31,11 @@ public record OrderResponse(
         return new OrderResponse(
             order.Id,
             hideBuyer ? "Hidden in the demo" : order.CustomerName,
+            hideBuyer ? "" : order.Address,
             hideBuyer ? "" : order.City,
+            hideBuyer ? "" : order.PinCode,
+            order.Delivery,
+            order.DeliveryFee,
             order.Status.ToString(),
             order.Total,
             order.CreatedAt,

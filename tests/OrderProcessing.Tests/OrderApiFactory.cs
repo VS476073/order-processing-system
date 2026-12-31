@@ -25,8 +25,9 @@ public class OrderApiFactory(PostgresFixture postgres) : WebApplicationFactory<O
         {
             services.RemoveAll<DbContextOptions<OrdersDbContext>>();
             services.AddSingleton(PostgresFixture.Options<OrdersDbContext>(_database));
-            // Removes the queue reader and sender, the cleaner and the sample orders.
+            // Removes the queue reader and sender, the courier and the sample orders.
             services.RemoveAll<IHostedService>();
+            services.AddSingleton<ILiveUpdates<OrderChanged>>(new NoLiveUpdates<OrderChanged>());
         });
     }
 
@@ -55,19 +56,30 @@ public class OrderApiFactory(PostgresFixture postgres) : WebApplicationFactory<O
     }
 
     /// <summary>Places an order for 2 mugs and lets the Stock service "reserve" them at 499 each.</summary>
-    public async Task<OrderResponse> PlaceReservedOrderAsync(HttpClient browser)
+    public async Task<OrderResponse> PlaceReservedOrderAsync(
+        HttpClient browser, DeliveryMethod delivery = DeliveryMethod.Standard)
     {
-        var order = await PlaceOrderAsync(browser);
+        var order = await PlaceOrderAsync(browser, delivery);
         await ReceiveAsync(Guid.NewGuid().ToString(),
             new StockResult(order.Id, true, null, [new ReservedItem("mug", "Ceramic mug", 499, 2)]));
         return (await browser.GetFromJsonAsync<OrderResponse>($"/api/orders/{order.Id}"))!;
     }
 
-    public static async Task<OrderResponse> PlaceOrderAsync(HttpClient browser)
+    public static CreateOrderRequest Request(params CreateOrderItem[] items) =>
+        new("Asha", "1 Lake Road", "Jaipur", "302001", [.. items]);
+
+    public static async Task<OrderResponse> PlaceOrderAsync(
+        HttpClient browser, DeliveryMethod delivery = DeliveryMethod.Standard)
     {
         var response = await browser.PostAsJsonAsync("/api/orders",
-            new CreateOrderRequest("Asha", "Jaipur", [new CreateOrderItem("mug", 2)]));
+            Request(new CreateOrderItem("mug", 2)) with { Delivery = delivery });
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<OrderResponse>())!;
     }
+}
+
+/// <summary>Stands in for the RabbitMQ exchange. There are no other copies to tell.</summary>
+public class NoLiveUpdates<TUpdate> : ILiveUpdates<TUpdate>
+{
+    public Task SendAsync(TUpdate update, CancellationToken cancellationToken) => Task.CompletedTask;
 }

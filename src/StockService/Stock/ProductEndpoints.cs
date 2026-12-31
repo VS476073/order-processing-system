@@ -1,6 +1,5 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.RegularExpressions;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Shared;
 using Shared.Messaging;
@@ -40,7 +39,7 @@ public static partial class ProductEndpoints
         Results.Ok(await db.Products.AsNoTracking().OrderBy(p => p.Name).ToListAsync(cancellationToken));
 
     private static async Task<IResult> CreateAsync(
-        CreateProductRequest request, StockDbContext db, IHubContext<StockHub> hub, CancellationToken cancellationToken)
+        CreateProductRequest request, StockDbContext db, StockNotifier notifier, CancellationToken cancellationToken)
     {
         // "USB-C hub" becomes "usb-c-hub".
         var id = NotLetterOrDigit().Replace(request.Name.ToLowerInvariant(), "-").Trim('-');
@@ -57,45 +56,46 @@ public static partial class ProductEndpoints
             Category = request.Category,
             Description = request.Description.Trim(),
             Price = request.Price,
-            Available = request.Available
+            Available = request.Available,
+            FullStock = request.Available
         };
         db.Products.Add(product);
         await db.SaveChangesAsync(cancellationToken);
-        await hub.Clients.All.SendAsync("stockUpdated", cancellationToken);
+        await notifier.StockChangedAsync(cancellationToken);
         return Results.Created("/api/products", product);
     }
 
     private static async Task<IResult> ChangePriceAsync(
         string id, ChangePriceRequest request, StockDbContext db,
-        IHubContext<StockHub> hub, CancellationToken cancellationToken)
+        StockNotifier notifier, CancellationToken cancellationToken)
     {
         // Orders that are already reserved keep the price they were reserved at.
         var rows = await db.Products.Where(p => p.Id == id)
             .ExecuteUpdateAsync(set => set.SetProperty(p => p.Price, request.Price), cancellationToken);
-        return await AnswerAsync(rows, hub, cancellationToken);
+        return await AnswerAsync(rows, notifier, cancellationToken);
     }
 
     private static async Task<IResult> AdjustStockAsync(
         string id, AdjustStockRequest request, StockDbContext db,
-        IHubContext<StockHub> hub, CancellationToken cancellationToken)
+        StockNotifier notifier, CancellationToken cancellationToken)
     {
         // "Add 5", not "set to 12": orders may take stock while the admin is typing,
         // and setting a number would undo them.
         var rows = await db.Products.Where(p => p.Id == id && p.Available + request.Change >= 0)
             .ExecuteUpdateAsync(
                 set => set.SetProperty(p => p.Available, p => p.Available + request.Change), cancellationToken);
-        return await AnswerAsync(rows, hub, cancellationToken);
+        return await AnswerAsync(rows, notifier, cancellationToken);
     }
 
     private static async Task<IResult> AnswerAsync(
-        int changedRows, IHubContext<StockHub> hub, CancellationToken cancellationToken)
+        int changedRows, StockNotifier notifier, CancellationToken cancellationToken)
     {
         if (changedRows == 0)
         {
             return Results.Problem("The product does not exist, or has less stock than you want to remove.", statusCode: 409);
         }
 
-        await hub.Clients.All.SendAsync("stockUpdated", cancellationToken);
+        await notifier.StockChangedAsync(cancellationToken);
         return Results.NoContent();
     }
 

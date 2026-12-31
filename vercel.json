@@ -10,6 +10,8 @@
     { "source": "/api/orders", "destination": { "service": "order-api" } },
     { "source": "/api/orders/(.*)", "destination": { "service": "order-api" } },
     { "source": "/api/admin/(.*)", "destination": { "service": "order-api" } },
+    { "source": "/api/reviews", "destination": { "service": "order-api" } },
+    { "source": "/api/reviews/(.*)", "destination": { "service": "order-api" } },
     { "source": "/hubs/orders", "destination": { "service": "order-api" } },
     { "source": "/api/products", "destination": { "service": "stock-service" } },
     { "source": "/api/products/(.*)", "destination": { "service": "stock-service" } },

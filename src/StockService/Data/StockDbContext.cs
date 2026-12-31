@@ -53,6 +53,6 @@ public class StockDbContext(DbContextOptions<StockDbContext> options) : DbContex
     private static Product New(
         string id, string name, string category, decimal price, int available, string description) => new()
     {
-        Id = id, Name = name, Category = category, Price = price, Available = available, Description = description
+        Id = id, Name = name, Category = category, Price = price, Available = available, FullStock = available, Description = description
     };
 }

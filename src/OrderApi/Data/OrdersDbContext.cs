@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using OrderApi.Orders;
+using OrderApi.Reviews;
 using Shared.Messaging;
 
 namespace OrderApi.Data;
@@ -7,6 +9,7 @@ public class OrdersDbContext(DbContextOptions<OrdersDbContext> options) : DbCont
 {
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<Review> Reviews => Set<Review>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -21,7 +24,11 @@ public class OrdersDbContext(DbContextOptions<OrdersDbContext> options) : DbCont
         model.Entity<Order>(entity =>
         {
             entity.Property(o => o.CustomerName).HasMaxLength(100);
+            entity.Property(o => o.Address).HasMaxLength(200);
             entity.Property(o => o.City).HasMaxLength(60);
+            entity.Property(o => o.PinCode).HasMaxLength(6);
+            entity.Property(o => o.Delivery).HasConversion<string>().HasMaxLength(20).HasDefaultValue(DeliveryMethod.Standard);
+            entity.Property(o => o.DeliveryFee).HasPrecision(12, 2);
             entity.Property(o => o.Status).HasConversion<string>().HasMaxLength(20);
             entity.Property(o => o.Total).HasPrecision(12, 2);
             entity.HasIndex(o => o.CreatedAt);
@@ -45,6 +52,17 @@ public class OrdersDbContext(DbContextOptions<OrdersDbContext> options) : DbCont
                 step.Property(e => e.Status).HasConversion<string>().HasMaxLength(20);
                 step.Property(e => e.Note).HasMaxLength(200);
             });
+        });
+
+        model.Entity<Review>(entity =>
+        {
+            entity.Property(r => r.ProductId).HasMaxLength(50);
+            entity.Property(r => r.BuyerName).HasMaxLength(60);
+            entity.Property(r => r.Text).HasMaxLength(600);
+            entity.HasIndex(r => new { r.ProductId, r.CreatedAt });
+            // One review for each buyer and product, also when two requests arrive together.
+            entity.HasIndex(r => new { r.UserId, r.ProductId }).IsUnique();
+            entity.HasOne<User>().WithMany().HasForeignKey(r => r.UserId);
         });
 
         model.AddMessagingTables();

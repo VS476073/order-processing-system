@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Shared.Contracts;
 using Shared.Messaging;
@@ -7,7 +6,7 @@ using StockService.Data;
 namespace StockService.Stock;
 
 /// <summary>Reserves every item of an order, or none, and queues the result for the Order API.</summary>
-public class OrderPlacedHandler(StockDbContext db, IHubContext<StockHub> hub) : IMessageHandler<OrderPlaced>
+public class OrderPlacedHandler(StockDbContext db, StockNotifier notifier) : IMessageHandler<OrderPlaced>
 {
     private const string BeforeReserving = "before_reserving";
 
@@ -31,7 +30,7 @@ public class OrderPlacedHandler(StockDbContext db, IHubContext<StockHub> hub) : 
     }
 
     public Task AfterCommitAsync(OrderPlaced message, CancellationToken cancellationToken) =>
-        hub.Clients.All.SendAsync("stockUpdated", cancellationToken);
+        notifier.StockChangedAsync(cancellationToken);
 
     // Without an answer the order would stay Pending forever.
     public Task GiveUpAsync(OrderPlaced message, CancellationToken cancellationToken)

@@ -36,7 +36,7 @@ expect_status() {
 
 # place_order <product> <quantity> <scenario>
 place_order() {
-  send /orders "{\"customerName\":\"Smoke test\",\"city\":\"Demo\",\"items\":[{\"productId\":\"$1\",\"quantity\":$2}],\"scenario\":\"$3\"}" |
+  send /orders "{\"customerName\":\"Smoke test\",\"address\":\"1 Test Road\",\"city\":\"Demo\",\"pinCode\":\"302001\",\"items\":[{\"productId\":\"$1\",\"quantity\":$2}],\"scenario\":\"$3\"}" |
     sed -E 's/^\{"id":"([^"]+)".*/\1/'
 }
 
@@ -49,6 +49,15 @@ send "/orders/$id/pay" '{"approve":true}' >/dev/null
 expect_status "$id" Paid "demo payment"
 send "/orders/$id/cancel" >/dev/null
 expect_status "$id" Cancelled "cancel"
+
+if [ "${SKIP_COURIER:-}" = "" ]; then
+  id=$(place_order mug 1 Normal)
+  expect_status "$id" AwaitingPayment "1 mug"
+  send "/orders/$id/pay" '{"approve":true}' >/dev/null
+  echo "Waiting up to 3 minutes for the demo courier"
+  sleep 110
+  expect_status "$id" Shipped "picked up by the demo courier"
+fi
 
 expect_status "$(place_order monitor 20 Normal)" Rejected "more monitors than in stock"
 expect_status "$(place_order no-such-product 1 Normal)" Rejected "unknown product"

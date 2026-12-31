@@ -50,12 +50,12 @@ public class AccountAndAdminTests(PostgresFixture postgres) : IClassFixture<Post
         Assert.Equal(HttpStatusCode.Forbidden, (await customer.PostAsync(ship, null)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsync(ship, null)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsJsonAsync("/api/orders",
-            new CreateOrderRequest("A", "B", [new("mug", 1)]))).StatusCode);
+            OrderApiFactory.Request(new CreateOrderItem("mug", 1)))).StatusCode);
 
         // The demo admin sees the order, but not who bought it.
         var seen = Assert.Single((await viewer.GetFromJsonAsync<OrderPage>("/api/admin/orders?status=Paid"))!.Orders);
         Assert.Equal("Hidden in the demo", seen.CustomerName);
-        Assert.Equal("", seen.City);
+        Assert.Equal(("", "", ""), (seen.Address, seen.City, seen.PinCode));
 
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync(ship, null)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict,
@@ -81,11 +81,11 @@ public class AccountAndAdminTests(PostgresFixture postgres) : IClassFixture<Post
         var viewer = await app.SignInAsync("demo-admin");
         var sales = (await viewer.GetFromJsonAsync<SalesResponse>("/api/admin/sales?days=7"))!;
 
-        Assert.Equal(1996, sales.Revenue);
+        Assert.Equal(2 * (998 + 79), sales.Revenue);
         Assert.Equal(2, sales.PaidOrders);
         Assert.Equal(2, sales.ToShip);
         Assert.Equal(7, sales.Days.Count);
-        Assert.Equal(1996, sales.Days[^1].Revenue);
+        Assert.Equal(sales.Revenue, sales.Days[^1].Revenue);
         Assert.Equal(new ProductSales("Ceramic mug", 4, 1996), Assert.Single(sales.TopProducts));
     }
 

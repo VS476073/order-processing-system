@@ -11,7 +11,7 @@ namespace OrderApi.Orders;
 
 public record CreateOrderItem(
     [Required, StringLength(50)] string ProductId,
-    [Range(1, 20)] int Quantity);
+    [Range(1, 20, ErrorMessage = "You can order 1 to 20 of each product.")] int Quantity);
 
 /// <summary>Failures that a visitor can cause on purpose from the live system page.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<Scenario>))]
@@ -24,9 +24,14 @@ public enum Scenario
 }
 
 public record CreateOrderRequest(
-    [Required, StringLength(100)] string CustomerName,
-    [Required, StringLength(60)] string City,
-    [Required, Length(1, 20)] List<CreateOrderItem> Items,
+    [Required(ErrorMessage = "Enter your name."), StringLength(100)] string CustomerName,
+    [Required(ErrorMessage = "Enter your address."), StringLength(200)] string Address,
+    [Required(ErrorMessage = "Enter your city."), StringLength(60)] string City,
+    [Required(ErrorMessage = "Enter your PIN code."),
+     RegularExpression("[1-9][0-9]{5}", ErrorMessage = "A PIN code has 6 digits and does not start with 0.")] string PinCode,
+    [Required, Length(1, 20, ErrorMessage = "Your cart is empty or has more than 20 different products.")]
+    List<CreateOrderItem> Items,
+    DeliveryMethod Delivery = DeliveryMethod.Standard,
     Scenario Scenario = Scenario.Normal);
 
 /// <summary>There is no real payment. The buyer picks which answer the "bank" should give.</summary>
@@ -58,7 +63,10 @@ public static class OrderEndpoints
         {
             UserId = user.GetUserId(),
             CustomerName = request.CustomerName.Trim(),
+            Address = request.Address.Trim(),
             City = request.City.Trim(),
+            PinCode = request.PinCode,
+            Delivery = request.Delivery,
             Lines = items.Select(i => new OrderLine { ProductId = i.ProductId, Quantity = i.Quantity }).ToList(),
             Events = [new OrderEvent { Status = OrderStatus.Pending }]
         };

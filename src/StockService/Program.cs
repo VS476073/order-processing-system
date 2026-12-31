@@ -13,6 +13,10 @@ builder.AddMessaging<StockDbContext>();
 builder.Services.AddQueueConsumer<OrderPlaced, OrderPlacedHandler>(QueueNames.OrderPlaced);
 builder.Services.AddQueueConsumer<OrderCancelled, OrderCancelledHandler>(QueueNames.OrderCancelled);
 
+builder.Services.AddLiveUpdates<StockHub, StockChanged>("stock-changed", StockNotifier.TellBrowsersAsync);
+builder.Services.AddSingleton<StockNotifier>();
+builder.Services.AddHostedService<StockRefill>();
+
 builder.AddShopAuth();
 builder.Services.AddSignalR();
 builder.Services.AddValidation();

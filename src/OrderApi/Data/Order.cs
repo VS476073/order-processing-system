@@ -1,3 +1,4 @@
+using OrderApi.Orders;
 using Shared.Contracts;
 
 namespace OrderApi.Data;
@@ -48,7 +49,11 @@ public class Order
     /// <summary>Empty for sample orders and for orders from before accounts existed.</summary>
     public Guid? UserId { get; init; }
     public required string CustomerName { get; init; }
+    public string Address { get; init; } = "";
     public string City { get; init; } = "";
+    public string PinCode { get; init; } = "";
+    public DeliveryMethod Delivery { get; init; }
+    public decimal DeliveryFee { get; private set; }
     public OrderStatus Status { get; private set; } = OrderStatus.Pending;
     public decimal Total { get; private set; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
@@ -97,6 +102,8 @@ public class Order
             line.UnitPrice = reserved.UnitPrice;
         }
 
-        Total = Lines.Sum(l => l.UnitPrice * l.Quantity);
+        var items = Lines.Sum(l => l.UnitPrice * l.Quantity);
+        DeliveryFee = Orders.Delivery.Fee(Delivery, items);
+        Total = items + DeliveryFee;
     }
 }

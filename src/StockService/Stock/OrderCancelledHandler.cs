@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Shared.Contracts;
 using Shared.Messaging;
@@ -7,7 +6,7 @@ using StockService.Data;
 namespace StockService.Stock;
 
 /// <summary>Puts the items of a cancelled order back in stock.</summary>
-public class OrderCancelledHandler(StockDbContext db, IHubContext<StockHub> hub) : IMessageHandler<OrderCancelled>
+public class OrderCancelledHandler(StockDbContext db, StockNotifier notifier) : IMessageHandler<OrderCancelled>
 {
     public async Task HandleAsync(OrderCancelled message, int attempt, CancellationToken cancellationToken)
     {
@@ -22,5 +21,5 @@ public class OrderCancelledHandler(StockDbContext db, IHubContext<StockHub> hub)
     }
 
     public Task AfterCommitAsync(OrderCancelled message, CancellationToken cancellationToken) =>
-        hub.Clients.All.SendAsync("stockUpdated", cancellationToken);
+        notifier.StockChangedAsync(cancellationToken);
 }

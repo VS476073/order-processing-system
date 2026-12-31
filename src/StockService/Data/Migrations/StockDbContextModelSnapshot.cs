@@ -136,6 +136,9 @@ namespace StockService.Data.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
+                    b.Property<int>("FullStock")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -156,6 +159,7 @@ namespace StockService.Data.Migrations
                             Available = 25,
                             Category = "Computer",
                             Description = "Compact 75% layout with tactile switches and a solid metal plate. Works over USB-C or Bluetooth.",
+                            FullStock = 25,
                             Name = "Mechanical keyboard",
                             Price = 6499m
                         },
@@ -165,6 +169,7 @@ namespace StockService.Data.Migrations
                             Available = 40,
                             Category = "Computer",
                             Description = "Quiet clicks and a shape that suits both hands. One charge lasts for weeks.",
+                            FullStock = 40,
                             Name = "Wireless mouse",
                             Price = 1899m
                         },
@@ -174,6 +179,7 @@ namespace StockService.Data.Migrations
                             Available = 5,
                             Category = "Computer",
                             Description = "Sharp 1440p panel with thin edges. One USB-C cable carries the picture and charges your laptop.",
+                            FullStock = 5,
                             Name = "27-inch monitor",
                             Price = 18999m
                         },
@@ -183,6 +189,7 @@ namespace StockService.Data.Migrations
                             Available = 22,
                             Category = "Computer",
                             Description = "Clear 1080p video in a dim room, two microphones and a cover for the lens.",
+                            FullStock = 22,
                             Name = "Full HD webcam",
                             Price = 4299m
                         },
@@ -192,6 +199,7 @@ namespace StockService.Data.Migrations
                             Available = 18,
                             Category = "Audio",
                             Description = "Soft over-ear cushions and strong noise cancelling, for focused work in a loud place.",
+                            FullStock = 18,
                             Name = "Noise-cancelling headphones",
                             Price = 12999m
                         },
@@ -201,6 +209,7 @@ namespace StockService.Data.Migrations
                             Available = 14,
                             Category = "Audio",
                             Description = "A small pair with full sound. Connect by cable or Bluetooth, with the volume knob on the front.",
+                            FullStock = 14,
                             Name = "Desktop speakers",
                             Price = 5499m
                         },
@@ -210,6 +219,7 @@ namespace StockService.Data.Migrations
                             Available = 8,
                             Category = "Furniture",
                             Description = "Breathable mesh back with adjustable lumbar support, arms and seat height.",
+                            FullStock = 8,
                             Name = "Ergonomic chair",
                             Price = 15999m
                         },
@@ -219,6 +229,7 @@ namespace StockService.Data.Migrations
                             Available = 6,
                             Category = "Furniture",
                             Description = "Moves from sitting to standing at the press of a button and remembers two heights.",
+                            FullStock = 6,
                             Name = "Standing desk",
                             Price = 27999m
                         },
@@ -228,6 +239,7 @@ namespace StockService.Data.Migrations
                             Available = 30,
                             Category = "Desk extras",
                             Description = "Warm to cool light with a dimmer, on an arm that stays where you put it.",
+                            FullStock = 30,
                             Name = "LED desk lamp",
                             Price = 2799m
                         },
@@ -237,6 +249,7 @@ namespace StockService.Data.Migrations
                             Available = 35,
                             Category = "Desk extras",
                             Description = "Lifts the screen to eye level and lets air flow under the laptop. Folds flat.",
+                            FullStock = 35,
                             Name = "Aluminium laptop stand",
                             Price = 1999m
                         },
@@ -246,6 +259,7 @@ namespace StockService.Data.Migrations
                             Available = 12,
                             Category = "Desk extras",
                             Description = "An easy snake plant in a clay pot. Needs little light and water every two weeks.",
+                            FullStock = 12,
                             Name = "Desk plant",
                             Price = 799m
                         },
@@ -255,6 +269,7 @@ namespace StockService.Data.Migrations
                             Available = 60,
                             Category = "Desk extras",
                             Description = "Holds 350 ml, keeps its heat and survives the dishwasher.",
+                            FullStock = 60,
                             Name = "Ceramic mug",
                             Price = 499m
                         });

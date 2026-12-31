@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using OrderApi.Data;
 using Shared;
+using Shared.Messaging;
 
 namespace OrderApi.Orders;
 
@@ -22,15 +23,21 @@ public class OrdersHub : Hub
     }
 }
 
+public record OrderChanged(Guid? UserId);
+
 /// <summary>Tells the buyer and open dashboards that an order changed. The page then loads it again.</summary>
-public class OrderNotifier(IHubContext<OrdersHub> hub)
+public class OrderNotifier(ILiveUpdates<OrderChanged> updates)
 {
-    public async Task OrderChangedAsync(Order order, CancellationToken cancellationToken)
+    public Task OrderChangedAsync(Order order, CancellationToken cancellationToken) =>
+        updates.SendAsync(new OrderChanged(order.UserId), cancellationToken);
+
+    public static async Task TellBrowsersAsync(
+        IHubClients browsers, OrderChanged update, CancellationToken cancellationToken)
     {
-        await hub.Clients.Group(OrdersHub.AdminGroup).SendAsync("orderUpdated", cancellationToken);
-        if (order.UserId is { } userId)
+        await browsers.Group(OrdersHub.AdminGroup).SendAsync("orderUpdated", cancellationToken);
+        if (update.UserId is { } userId)
         {
-            await hub.Clients.User(userId.ToString()).SendAsync("orderUpdated", cancellationToken);
+            await browsers.User(userId.ToString()).SendAsync("orderUpdated", cancellationToken);
         }
     }
 }
