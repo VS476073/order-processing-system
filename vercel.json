@@ -7,9 +7,9 @@
   },
   "redirects": [
     {
-      "source": "/(.*)",
+      "source": "/",
       "has": [{ "type": "host", "value": "order-processing-system-gilt.vercel.app" }],
-      "destination": "https://deskmate-store.vercel.app/$1",
+      "destination": "https://deskmate-store.vercel.app/",
       "permanent": false
     }
   ],

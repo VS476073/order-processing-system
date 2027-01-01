@@ -1,0 +1,20 @@
+name: Live check
+
+# Started by hand, after the site was deployed.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright && npx playwright install --with-deps webkit
+      - run: node scripts/live-check.mjs

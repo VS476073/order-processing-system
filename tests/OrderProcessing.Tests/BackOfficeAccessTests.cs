@@ -51,6 +51,10 @@ public class BackOfficeAccessTests(PostgresFixture postgres) : IClassFixture<Pos
     {
         await using var app = new OrderApiFactory(postgres);
         Assert.Equal(HttpStatusCode.NotFound, (await app.CreateStaffBrowser().PostAsync("/api/auth/demo-admin", null)).StatusCode);
+
+        // Without the ADMIN_EMAIL and ADMIN_PASSWORD settings the answer says what is missing.
+        var login = await app.CreateStaffBrowser().PostAsJsonAsync("/api/auth/login", new LoginRequest("a@example.com", "guess"));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, login.StatusCode);
     }
 
     [Fact]

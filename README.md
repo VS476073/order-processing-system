@@ -103,7 +103,7 @@ The page and both services run on Vercel, with PostgreSQL from Neon and RabbitMQ
 dotnet test
 ```
 
-The tests run against a real PostgreSQL and RabbitMQ containers, so Docker must be running. `scripts/smoke-test.sh` checks the whole running system. GitHub Actions runs both on every push.
+The tests run against a real PostgreSQL and RabbitMQ containers, so Docker must be running. `scripts/smoke-test.sh` checks the whole running system. GitHub Actions runs both on every push. The **Live check** action opens the live shop in an iPhone browser and signs in.
 
 ## API
 

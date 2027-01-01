@@ -81,6 +81,11 @@ public static class AccountEndpoints
         LoginRequest request, HttpContext context, OrdersDbContext db,
         IPasswordHasher<User> hasher, CancellationToken cancellationToken)
     {
+        if (context.IsFromBackOffice() && !await db.Users.AnyAsync(u => u.Role == Roles.Admin, cancellationToken))
+        {
+            return Results.Problem("The super admin is not set up yet.", statusCode: 503);
+        }
+
         var email = NormalizeEmail(request.Email);
         var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
 
